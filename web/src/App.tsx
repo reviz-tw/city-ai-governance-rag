@@ -40,7 +40,7 @@ export default function App() {
     }
   },[loading]);
   const [panel, setPanel] = useState('');
-  const [source, setSource] = useState<{citation:Citation;language:string}|null>(null);
+  const [source, setSource] = useState<Citation|null>(null);
   const [artifact, setArtifact] = useState<{kind:string;message:ChatMessage}|null>(null);
   const t = STRINGS[lang];
   const [authError, setAuthError] = useState<PanelKey|null>(null);
@@ -124,13 +124,13 @@ export default function App() {
     {authError && <p className="app-alert" role="alert">{panelText(lang,authError)}</p>}
     {!adminMode && <ConversationHistory current={sessionId} busy={loading||restoring||!sessionsReady} revision={sessionRevision} onSelect={restore} onNew={clear}/>}
     <div className="research-workspace">
-      {!adminMode && <ChatView t={t} lang={lang} messages={messages} loading={loading||restoring||!sessionsReady} onSendMessage={send} onClearHistory={clear} onOpenSource={(citation,language)=>setSource({citation,language})} onArtifact={(kind,message)=>setArtifact({kind,message})}/>}
+      {!adminMode && <ChatView t={t} lang={lang} messages={messages} loading={loading||restoring||!sessionsReady} onSendMessage={send} onClearHistory={clear} onOpenSource={setSource} onArtifact={(kind,message)=>setArtifact({kind,message})}/>}
       {artifact && <ArtifactPanel kind={artifact.kind} message={artifact.message} onClose={()=>setArtifact(null)} key={`${artifact.kind}-${artifact.message.id}`}/>}
       {adminMode && <Library admin={user.admin} standalone editor={user.editor} onSessionExpired={()=>setReauthenticating(true)} onDraftDirtyChange={setHasUnsavedDraft} onClose={()=>location.assign('/')}/>}
       {panel === 'accounts' && user.admin && <AccountManagement email={user.email} onClose={()=>setPanel('')}/>}
       {panel === 'tasks' && <TaskHistory onClose={()=>setPanel('')}/>}
       {panel === 'mcp' && <MCPAccess onClose={()=>setPanel('')}/>}
-      {source && <SourceReader citation={source.citation} language={source.language} onClose={()=>setSource(null)} key={`${source.citation.document_id}-${source.citation.citation_id}`}/>}
+      {source && <SourceReader citation={source} onClose={()=>setSource(null)} key={JSON.stringify([lang,source.document_id,source.citation_id,source.chunk_id,source.block_ids,source.version])}/>}
     </div>
     {reauthenticating && <div className="session-reauth-overlay" role="dialog" aria-modal="true" aria-label={panelText(lang,'expired')}>
       <p role="status">{panelText(lang,'reauthDraft')}</p>

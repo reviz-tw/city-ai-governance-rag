@@ -7,11 +7,11 @@ import {Citation, ChunkTranslationResult} from '../types';
 import {sourceDisplayText} from '../lib/source-display';
 import {TranslationPassages} from './TranslationPassages';
 
-export function SourceReader({citation, language, onClose}: {citation:Citation; language:string; onClose:()=>void}) {
-  const {t, error:errorText} = useLocale();
+export function SourceReader({citation, onClose}: {citation:Citation; onClose:()=>void}) {
+  const {lang, t, error:errorText} = useLocale();
   const id = citation.document_id!;
   const [doc,setDoc] = useState<any>();
-  const [target,setTarget] = useState(language);
+  const [target,setTarget] = useState<string>(lang === 'zh' ? 'zh-TW' : lang);
   const [result,setResult] = useState<ChunkTranslationResult>();
   const [error,setError] = useState<unknown>();
   const [refresh,setRefresh] = useState(0);

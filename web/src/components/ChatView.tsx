@@ -13,7 +13,7 @@ import {shouldFollowAnswer} from '../lib/answer-reveal';
 
 interface ChatViewProps {
   t: UIStrings; lang: InterfaceLanguage; messages: ChatMessage[]; loading: boolean;
-  onSendMessage: (text: string, detail?: 'progressive'|'brief'|'detailed') => void; onClearHistory: () => void; onOpenSource: (citation:Citation, language:string) => void; onArtifact: (kind:string,message:ChatMessage)=>void;
+  onSendMessage: (text: string, detail?: 'progressive'|'brief'|'detailed') => void; onClearHistory: () => void; onOpenSource: (citation:Citation) => void; onArtifact: (kind:string,message:ChatMessage)=>void;
 }
 
 export function ChatView({t, lang, messages, loading, onSendMessage, onClearHistory, onOpenSource, onArtifact}: ChatViewProps) {
@@ -110,7 +110,7 @@ export function ChatView({t, lang, messages, loading, onSendMessage, onClearHist
           {citation.snippet && <span className="citation-snippet" dir="auto">{sourceDisplayText(citation.snippet)}</span>}
         </button>
         {selectedCitation === citation.citation_id && <div className="citation-actions">
-          {citation.document_id ? <button className="btn btn-secondary" onClick={() => {setSourcesOpen(false); onOpenSource(citation,sourceMessage?.response_language || (lang==='zh'?'zh-TW':lang));}}>{c.read}</button> : citation.link && /^https?:\/\//i.test(citation.link) ? <a className="btn btn-secondary" href={citation.link} target="_blank" rel="noreferrer">{c.read}</a> : null}
+          {citation.document_id ? <button className="btn btn-secondary" onClick={() => {setSourcesOpen(false); onOpenSource(citation);}}>{c.read}</button> : citation.link && /^https?:\/\//i.test(citation.link) ? <a className="btn btn-secondary" href={citation.link} target="_blank" rel="noreferrer">{c.read}</a> : null}
         </div>}
       </article>)}
       <p className="field-hint">{c.sourceHint}</p>
