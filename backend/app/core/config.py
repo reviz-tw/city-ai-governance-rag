@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     LOGIN_ALLOWED_EMAILS: list[str] = []
     AUTH_SESSION_SECRET: str = Field("", repr=False)
-    AUTH_SESSION_SECONDS: int = 3600
+    AUTH_SESSION_SECONDS: int = 14400
     ACCOUNT_MAX_IDLE_DAYS: int = Field(90, ge=1, le=365)
     ADMIN_EMAILS: list[str] = []
     EDITOR_EMAILS: list[str] = []
