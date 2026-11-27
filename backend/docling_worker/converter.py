@@ -84,7 +84,10 @@ def convert(path: Path, max_tokens=768):
     progress('conversion_completed',elapsed_seconds=round(time.monotonic()-started,2))
     progress('chunking_started')
     tokenizer=OpenAITokenizer(tokenizer=tiktoken.get_encoding('cl100k_base'),max_tokens=max_tokens)
-    chunker=HybridChunker(tokenizer=tokenizer,merge_peers=True,repeat_table_header=True)
+    # Layout models can classify a short scanned page as a heading-only section.
+    # Keep that source text chunkable, with its original document references.
+    chunker=HybridChunker(tokenizer=tokenizer,merge_peers=True,repeat_table_header=True,
+                          always_emit_headings=True)
     blocks=[]; by_ref={}; page_text={}
     parser_version=version('docling-slim')
     parser_identity=parser_version+(':pypdfium2:'+OCR_POLICY if path.suffix.lower()=='.pdf' else '')

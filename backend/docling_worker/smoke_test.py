@@ -20,7 +20,8 @@ def main():
             page = Image.new('RGB', (1800, 900), 'white')
             ImageDraw.Draw(page).text((100, 200), text, fill='black', font=ImageFont.truetype(font_path, 64))
             source = Path(directory) / f'scan-{index}.pdf'
-            page.save(source, 'PDF', resolution=150)
+            # 64 px at 300 DPI is about 15 pt: a normal document text size.
+            page.save(source, 'PDF', resolution=300)
             result = convert(source)
             assert result['ocr_policy'] == OCR_POLICY
             assert result['chunks'] and result['ocr_audit'], 'OCR did not produce audited chunks'
@@ -34,7 +35,19 @@ def main():
         source = Path(directory) / 'smoke.txt'
         source.write_text('City governance requires human review.')
         assert convert(source)['chunks']
-    print('Tesseract English, traditional/simplified Chinese, references and TXT smoke tests passed')
+        # Deterministic regression: headings without body paragraphs must not
+        # disappear, regardless of how the layout model labels the scan fixtures.
+        source = Path(directory) / 'heading-only.md'
+        source.write_text('# City governance requires human review.\n')
+        result = convert(source)
+        assert result['chunks'] and result['blocks']
+        assert 'governance' in result['chunks'][0]['content']
+        blocks = {b['id']: b for b in result['blocks']}
+        for chunk in result['chunks']:
+            assert chunk['refs']
+            for ref in chunk['refs']:
+                assert 0 <= ref['start'] < ref['end'] <= len(blocks[ref['block_id']]['text'])
+    print('Tesseract English, traditional/simplified Chinese, references, TXT and heading-only smoke tests passed')
 
 
 if __name__ == '__main__':

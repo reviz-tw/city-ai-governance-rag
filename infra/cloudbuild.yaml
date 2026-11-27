@@ -26,17 +26,37 @@ steps:
       - '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_IMAGE_NAME}'
     id: 'push-image'
 
+  # Rebuild the parser from this checkout before either runtime consumes it.
+  # latest is only a layer cache; it must never select the batch base image.
+  - name: 'gcr.io/cloud-builders/docker'
+    args: [pull, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:latest']
+    allowFailure: true
+    id: 'pull-docling-cache'
+  - name: 'gcr.io/cloud-builders/docker'
+    args: [build, '--cache-from=${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:latest', -f, backend/docling_worker/Dockerfile, -t, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:${BUILD_ID}', -t, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:latest', .]
+    id: 'build-docling'
+  - name: 'gcr.io/cloud-builders/docker'
+    args: [push, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:${BUILD_ID}']
+    id: 'push-docling'
+
   # Dedicated parser image avoids Cloud Run HTTP's 60-minute request ceiling.
   - name: 'gcr.io/cloud-builders/docker'
     args: [pull, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:latest']
     allowFailure: true
     id: 'pull-docling-batch-cache'
   - name: 'gcr.io/cloud-builders/docker'
-    args: [build, '--cache-from=${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:latest', '--build-arg=DOCLING_IMAGE=${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:latest', -f, backend/docling_worker/Dockerfile.batch, -t, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:${_TAG}', -t, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:latest', .]
+    args: [build, '--cache-from=${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:latest', '--build-arg=DOCLING_IMAGE=${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:${BUILD_ID}', -f, backend/docling_worker/Dockerfile.batch, -t, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:${_TAG}', -t, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch:latest', .]
     id: 'build-docling-batch'
   - name: 'gcr.io/cloud-builders/docker'
     args: [push, --all-tags, '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling-batch']
     id: 'push-docling-batch'
+
+  # The HTTP parser and batch parser must use the same validated parser build.
+  # Keep existing IAM and runtime settings on the private worker service.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args: [run, services, update, '${_DOCLING_SERVICE_NAME}', '--image=${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:${BUILD_ID}', '--project=$PROJECT_ID', '--region=${_LOCATION}']
+    id: 'deploy-docling-worker'
 
   # Cloud Tasks only starts this sequential job; parsing runs inside its container.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
@@ -110,6 +130,8 @@ steps:
 images:
   - '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_IMAGE_NAME}:${_TAG}'
   - '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/${_IMAGE_NAME}:latest'
+  - '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:${BUILD_ID}'
+  - '${_LOCATION}-docker.pkg.dev/$PROJECT_ID/${_REPO_NAME}/city-docling:latest'
 
 substitutions:
   _TAG: '${BUILD_ID}'
@@ -117,6 +139,7 @@ substitutions:
   _REPO_NAME: 'haystack-dev'
   _IMAGE_NAME: 'city-rag-backend-dev'
   _SERVICE_NAME: 'city-rag-backend-dev'
+  _DOCLING_SERVICE_NAME: 'city-docling-worker'
   _SERVICE_URL: 'https://city-rag-backend-dev-wvswpuk2tq-de.a.run.app'
   _SQL_INSTANCE: 'city-governance-postgres'
   _SESSION_SECRET: 'city-governance-session'
@@ -125,3 +148,4 @@ substitutions:
 options:
   logging: CLOUD_LOGGING_ONLY
   dynamicSubstitutions: true
+timeout: 3600s

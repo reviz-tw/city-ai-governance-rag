@@ -16,8 +16,9 @@ RapidOCR 使用 PaddleOCR 衍生模型，不符合本專案不得使用中國模
 - [Docling Slim](https://pypi.org/project/docling-slim/2.154.0/)：改安裝選定功能，
   不使用會隱含安裝 RapidOCR 的 `docling`／`standard` 套件組合。
 
-Python 鎖定清單移除 `docling` 包裝套件與 `rapidocr`，其餘既有版本保留；
-這次尚未重新執行線上依賴解析，建置須通過安裝、`pip check` 與實際 OCR smoke test。
+Python 鎖定清單移除 `docling` 包裝套件與 `rapidocr`，並為 Pillow 13 安全修補同步更新
+Docling Slim 2.154.0、Core 2.108.0、Parse 7.28.0、IBM Models 4.0.5、doclang 0.10.1。
+已核對官方相依條件；完整容器建置須通過安裝、`pip check` 與實際 OCR smoke test。
 容器不再下載 RapidOCR 模型，明確選用 Tesseract，不自動切換 OCR。
 未啟用程式碼／公式／圖片生成模型或外部插件，預載後設 `HF_HUB_OFFLINE=1`。
 
@@ -34,8 +35,25 @@ IBM Research 瑞士團隊訓練，也提到 backbone 使用預訓練權重，但
 因此本次不能宣稱「所有模型與上游權重均已完成非中國來源驗證」；
 若禁用範圍包含所有上游預訓練權重，正式啟用前仍須補齊該證據。
 
-部署順序：先重建並驗證 Docling worker，再用新映像的 digest 重建 batch Job，
-最後部署後端。batch 建置也會拒絕仍含 RapidOCR 的舊 base image。
+主 CI/CD 現在先從同一份 checkout 重建並驗證 Docling worker，再以本次 `BUILD_ID`
+專屬映像建立 batch Job，並更新既有的私有 HTTP worker，最後驗證及部署後端。
+`latest` 僅作建置快取，不再用來選擇 batch 的 base image；batch 仍會拒絕含 RapidOCR 的舊映像。
+這修正 2026-11-27 建置 b658c2bc 的 `Forbidden OCR dependency/base image: docling, rapidocr`。
+建置成功前不得將 OCR 替換或套件修補標記為已部署。
+實際容器測試另發現短掃描頁可能全部被判為章節標題；HybridChunker 啟用
+`always_emit_headings`，保留這些文字與原文件引用，並加入純標題 Markdown 回歸測試。
+中英文 raster PDF fixture 使用 300 DPI（64 px 字體約 15 pt），保持字詞、頁碼與引用範圍檢查；
+原 150 DPI fixture 的約 31 pt 大字在中文 OCR 出現低信心誤字。這不代表所有字型與尺寸均無誤，
+實際文件仍依 OCR 信心與版面覆蓋稽核回報警示。
+
+2026-11-27 以修正後的來源快照執行
+[Cloud Build 9c8ab795-0984-48c3-8061-fddc9d61425e](https://console.cloud.google.com/cloud-build/builds;region=asia-east1/9c8ab795-0984-48c3-8061-fddc9d61425e?project=tdf-ocf)，
+17 個步驟全部成功：後端 336 項測試、Worker `pip check`、禁止套件檢查、中英文 OCR／引用／純標題
+smoke test、Batch parser smoke test，以及部署後驗證均通過。HTTP worker revision 為
+`city-docling-worker-00013-87g`；Batch 使用本次建置映像，後端 100% 流量已切至
+`city-rag-backend-dev-b-9c8ab795-0984-48c3-8061-fddc9d61425e`。
+這是來源快照建置，儲存庫內的 CI/CD 與解析器修正仍需 commit／push，才會套用到後續觸發。
+
 新的 OCR policy 使舊 PDF 候選稿不能重用或套用，後端亦拒收舊 worker 的 PDF 結果。
 既有已發布結果與人工審閱紀錄保留，不自動重跑或改寫；需要重解析的文件依下方流程處理。
 
