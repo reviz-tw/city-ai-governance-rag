@@ -1,7 +1,9 @@
 # Do not use docling / the standard extra: they install RapidOCR implicitly.
-docling-slim[convert-core,format-pdf,format-office,format-web,format-latex,models-local,cli]==2.134.0
-docling-core[chunking-openai]==2.100.0
+docling-slim[convert-core,format-pdf,format-office,format-web,format-latex,models-local,cli]==2.154.0
+docling-core[chunking-openai]==2.108.0
 tiktoken==0.14.0
 fastapi>=0.115,<1
 uvicorn>=0.32,<1
 python-multipart>=0.0.12,<1
+# Security floor: older Pillow releases have known image-decoder vulnerabilities.
+Pillow>=13.0.0,<14

@@ -43,7 +43,7 @@ def generate(document_id,checkpoint=None):
         current_proposal=db.scalar(select(store.DoclingProposal).where(store.DoclingProposal.document_id==doc.id,store.DoclingProposal.status=='applied').order_by(store.DoclingProposal.created_at.desc()))
         if (current_proposal and current_proposal.original_hash==doc.original_hash and current_proposal.chunks==doc.draft
             and current_proposal.details.get('max_tokens')==settings.DOCLING_CHUNK_TOKENS
-            and current_proposal.details.get('parser_version')=='2.134.0'
+            and current_proposal.details.get('parser_version')=='2.154.0'
             and (not expected_backend or current_proposal.details.get('ocr_policy')==OCR_POLICY)
             and current_proposal.details.get('pdf_backend')==expected_backend):
             return {'id':current_proposal.id,'status':'already-updated','chunks':len(doc.draft),'reused':True}

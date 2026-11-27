@@ -13,7 +13,7 @@ def parser(monkeypatch):
         block=dict(id='dl-source',text='政策條文：高風險案件必須人工審查。',page=1,kind='paragraph')
         return dict(blocks=[block],chunks=[dict(id='dlc1',order=0,content='AI 治理\n'+block['text'],
             refs=[dict(block_id=block['id'],start=0,end=len(block['text']),page=1)],algorithm='docling-hybrid-v1')],
-            warnings=[],original_hash=hashlib.sha256(data).hexdigest(),parser_version='2.134.0',tokenizer='cl100k_base',
+            warnings=[],original_hash=hashlib.sha256(data).hexdigest(),parser_version='2.154.0',tokenizer='cl100k_base',
             max_tokens=768,pdf_backend='pypdfium2' if filename.endswith('.pdf') else None,schema_version=1,source_reference_precision='document-element',
             ocr_policy=OCR_POLICY,ocr_audit=[])
     monkeypatch.setattr(docling_pipeline,'parse',parse)
@@ -24,7 +24,7 @@ def test_upload_routes_through_docling(parser):
     doc=documents.create(b'synthetic original','policy.pdf','application/pdf',{'language':'zh-TW'})
     value=documents.describe(documents.get(doc['id']),True)
     assert value['draft'][0]['algorithm']=='docling-hybrid-v1'
-    assert value['metadata']['docling']['parser_version']=='2.134.0'
+    assert value['metadata']['docling']['parser_version']=='2.154.0'
     assert value['original_hash']==hashlib.sha256(b'synthetic original').hexdigest()
 
 

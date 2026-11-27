@@ -13,11 +13,11 @@ colorlog==6.12.0
 cryptography==50.0.2
 defusedxml==0.7.1
 dill==0.4.1
-doclang==0.7.3
-docling-core==2.100.0
-docling-ibm-models==4.0.3
-docling-parse==7.22.2
-docling-slim[convert-core,format-pdf,format-office,format-web,format-latex,models-local,cli]==2.134.0
+doclang==0.10.1
+docling-core[chunking-openai]==2.108.0
+docling-ibm-models==4.0.5
+docling-parse==7.28.0
+docling-slim[convert-core,format-pdf,format-office,format-web,format-latex,models-local,cli]==2.154.0
 et_xmlfile==2.0.0
 Faker==40.41.0
 fastapi==0.142.2
@@ -57,7 +57,7 @@ openpyxl==3.1.5
 opentelemetry-api==1.45.1
 packaging==26.3
 pandas==3.0.6
-pillow==12.3.0
+pillow==13.0.0
 pluggy==1.6.0
 polyfactory==3.3.0
 protobuf==7.36.2

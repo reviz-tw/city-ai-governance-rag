@@ -1,6 +1,6 @@
 # Docling 文件解析與切片
 
-Docling 2.134.0／docling-core 2.100.0 在獨立 worker 執行；網站不安裝 PyTorch 或 OCR 模型。`HybridChunker` 依文件元素、標題、表格結構切片，再以 token 上限拆分或合併。使用 cl100k_base tokenizer 作為明確的切片預算（不是 Vertex embedding tokenizer 的精確替代），預設 768 tokens。原文引用為文件元素範圍，PDF 額外保留頁碼與 bounding box；不宣稱每個拆片有精確的字元位置。
+Docling 2.154.0／docling-core 2.108.0 在獨立 worker 執行；網站不安裝 PyTorch 或 OCR 模型。`HybridChunker` 依文件元素、標題、表格結構切片，再以 token 上限拆分或合併。使用 cl100k_base tokenizer 作為明確的切片預算（不是 Vertex embedding tokenizer 的精確替代），預設 768 tokens。原文引用為文件元素範圍，PDF 額外保留頁碼與 bounding box；不宣稱每個拆片有精確的字元位置。
 
 ## 2026-11-27 OCR 來源替換（程式已修改，待建置部署驗證）
 
@@ -13,7 +13,7 @@ RapidOCR 使用 PaddleOCR 衍生模型，不符合本專案不得使用中國模
   起源 HP 英國／美國，2006–2017 由 Google 開發，其後社群維護；Apache-2.0。
 - [tessdata_fast README](https://github.com/tesseract-ocr/tessdata_fast/blob/main/README.md)：
   Tesseract 官方模型庫，說明 Debian 的語言套件對應與 Apache-2.0 授權。
-- [Docling Slim](https://pypi.org/project/docling-slim/2.134.0/)：改安裝選定功能，
+- [Docling Slim](https://pypi.org/project/docling-slim/2.154.0/)：改安裝選定功能，
   不使用會隱含安裝 RapidOCR 的 `docling`／`standard` 套件組合。
 
 Python 鎖定清單移除 `docling` 包裝套件與 `rapidocr`，其餘既有版本保留；
