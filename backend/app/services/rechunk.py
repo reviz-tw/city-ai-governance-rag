@@ -79,6 +79,9 @@ def apply(document_id, proposal_id, revision, *, preserve_manual=False):
         doc=db.scalar(select(store.Document).where(store.Document.id==document_id).with_for_update())
         proposal=db.get(store.DoclingProposal,proposal_id)
         if not proposal or proposal.document_id!=doc.id:raise HTTPException(404,'Docling draft not found')
+        is_pdf=doc.mime=='application/pdf' or Path(doc.original_key).suffix.lower()=='.pdf'
+        if is_pdf and proposal.details.get('ocr_policy')!=OCR_POLICY:
+            raise HTTPException(409,'Docling OCR policy is obsolete; generate a new candidate')
         if (proposal.status!='ready' or proposal.base_revision!=revision or doc.draft_revision!=revision
             or proposal.original_hash!=doc.original_hash or reviewed(db,doc) or doc.index_status=='pending'):
             raise HTTPException(409,'Draft, source, publication or review state changed')

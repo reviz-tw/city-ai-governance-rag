@@ -127,6 +127,9 @@ def parse(data,filename,*,source_uri=None):
             if os.environ.get('DOCLING_PERSISTENT')=='1':result=json.loads(output.read_text())
     if result.get('original_hash')!=hashlib.sha256(data).hexdigest() or result.get('schema_version')!=1:
         raise HTTPException(422,'Docling result does not match the original document')
+    from docling_worker.quality import OCR_POLICY
+    if Path(filename).suffix.lower()=='.pdf' and result.get('ocr_policy')!=OCR_POLICY:
+        raise HTTPException(422,'Docling OCR policy is obsolete; rebuild and deploy the Tesseract worker')
     from app.services.chunks import validate
     validate(result['chunks'],result['blocks'])
     return result

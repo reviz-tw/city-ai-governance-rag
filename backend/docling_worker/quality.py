@@ -1,7 +1,8 @@
 """Audit OCR confidence and layout coverage without rewriting source text."""
 import unicodedata
 
-OCR_POLICY = 'rapidocr-scan-fullpage-preserve-v1'
+OCR_POLICY = 'tesseract-cli-eng-chi-tra-chi-sim-v1'
+OCR_LANGUAGES = ('eng', 'chi_tra', 'chi_sim')
 
 
 def normalized(text):

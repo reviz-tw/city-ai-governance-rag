@@ -2,6 +2,43 @@
 
 Docling 2.134.0／docling-core 2.100.0 在獨立 worker 執行；網站不安裝 PyTorch 或 OCR 模型。`HybridChunker` 依文件元素、標題、表格結構切片，再以 token 上限拆分或合併。使用 cl100k_base tokenizer 作為明確的切片預算（不是 Vertex embedding tokenizer 的精確替代），預設 768 tokens。原文引用為文件元素範圍，PDF 額外保留頁碼與 bounding box；不宣稱每個拆片有精確的字元位置。
 
+## 2026-11-27 OCR 來源替換（程式已修改，待建置部署驗證）
+
+RapidOCR 使用 PaddleOCR 衍生模型，不符合本專案不得使用中國模型的限制。
+改用 `TesseractCliOcrOptions`，由 Debian 套件提供 Tesseract 與官方 tessdata_fast 的
+`eng`、`chi_tra`、`chi_sim` 模型，保留英文、繁中與簡中辨識。
+辨識語言不代表模型開發來源；其他語言尚未納入此 OCR 設定。
+
+- [Tesseract README](https://github.com/tesseract-ocr/tesseract/blob/main/README.md)：
+  起源 HP 英國／美國，2006–2017 由 Google 開發，其後社群維護；Apache-2.0。
+- [tessdata_fast README](https://github.com/tesseract-ocr/tessdata_fast/blob/main/README.md)：
+  Tesseract 官方模型庫，說明 Debian 的語言套件對應與 Apache-2.0 授權。
+- [Docling Slim](https://pypi.org/project/docling-slim/2.134.0/)：改安裝選定功能，
+  不使用會隱含安裝 RapidOCR 的 `docling`／`standard` 套件組合。
+
+Python 鎖定清單移除 `docling` 包裝套件與 `rapidocr`，其餘既有版本保留；
+這次尚未重新執行線上依賴解析，建置須通過安裝、`pip check` 與實際 OCR smoke test。
+容器不再下載 RapidOCR 模型，明確選用 Tesseract，不自動切換 OCR。
+未啟用程式碼／公式／圖片生成模型或外部插件，預載後設 `HF_HUB_OFFLINE=1`。
+
+`verify_runtime.py` 阻擋舊 OCR 套件／模型目錄、確認三個語言模型存在，並在映像檔
+`/opt/docling/ocr-manifest.json` 保存 Tesseract／Debian 套件版本與 traineddata SHA-256。
+版本應以成功建置的 manifest 為準，不能把未建置的 apt 依賴寫成已驗證部署版本。
+`smoke_test.py` 實際解析英文、繁中、簡中掃描 PDF，檢查辨識文字、OCR 稽核、頁碼、
+切片引用與 TXT；任一失敗即中止建置。
+
+版面辨識與 TableFormer 仍使用 Docling 的模型，與本次 OCR 替換分開列管。
+[Heron 官方模型卡](https://huggingface.co/docling-project/docling-layout-heron)
+指向 [IBM Research 技術報告](https://arxiv.org/html/2509.11720v1)，報告說明模型由
+IBM Research 瑞士團隊訓練，也提到 backbone 使用預訓練權重，但未在該段列出完整權重來源。
+因此本次不能宣稱「所有模型與上游權重均已完成非中國來源驗證」；
+若禁用範圍包含所有上游預訓練權重，正式啟用前仍須補齊該證據。
+
+部署順序：先重建並驗證 Docling worker，再用新映像的 digest 重建 batch Job，
+最後部署後端。batch 建置也會拒絕仍含 RapidOCR 的舊 base image。
+新的 OCR policy 使舊 PDF 候選稿不能重用或套用，後端亦拒收舊 worker 的 PDF 結果。
+既有已發布結果與人工審閱紀錄保留，不自動重跑或改寫；需要重解析的文件依下方流程處理。
+
 ## 啟用
 
 1. 將文件處理服務以 `infra/cloudbuild.docling.yaml` 部署到既有網站所在的 GCP project。服務保持 private、並僅授予網站實際 service account `roles/run.invoker`。初始配置 2 CPU／4 GiB、concurrency 1，後續依實測調整。

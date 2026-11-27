@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import select
 from app.services import store, rechunk
 from app.services.auth import require_editor
+from docling_worker.quality import OCR_POLICY
 
 
 def run(report:Path,apply:bool,only:list[str],workers=1,enqueue=False):
@@ -41,8 +42,11 @@ def run(report:Path,apply:bool,only:list[str],workers=1,enqueue=False):
                         store.DoclingProposal.status=='ready',store.DoclingProposal.base_revision==doc.draft_revision,
                         store.DoclingProposal.original_hash==doc.original_hash))
                     expected_backend='pypdfium2' if doc.mime=='application/pdf' or Path(doc.original_key).suffix.lower()=='.pdf' else None
-                    updated=applied and applied.original_hash==doc.original_hash and applied.chunks==doc.draft and applied.details.get('pdf_backend')==expected_backend
-                    if ready and ready.details.get('pdf_backend')!=expected_backend:ready=None
+                    updated=(applied and applied.original_hash==doc.original_hash and applied.chunks==doc.draft
+                        and applied.details.get('pdf_backend')==expected_backend
+                        and (not expected_backend or applied.details.get('ocr_policy')==OCR_POLICY))
+                    if ready and (ready.details.get('pdf_backend')!=expected_backend
+                        or (expected_backend and ready.details.get('ocr_policy')!=OCR_POLICY)):ready=None
                 if updated:row['status']='already-updated'
                 elif ready:row.update(rechunk.apply(identifier,ready.id,row['revision'],preserve_manual=True))
                 else:

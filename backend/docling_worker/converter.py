@@ -8,9 +8,9 @@ from importlib.metadata import version
 from pathlib import Path
 from functools import lru_cache
 try:
-    from .quality import OCR_POLICY, audit_ocr
+    from .quality import OCR_POLICY, OCR_LANGUAGES, audit_ocr
 except ImportError:  # Converter is also launched directly in its isolated Python.
-    from quality import OCR_POLICY, audit_ocr
+    from quality import OCR_POLICY, OCR_LANGUAGES, audit_ocr
 
 
 @lru_cache(maxsize=1)
@@ -18,14 +18,19 @@ def document_converter(full_page_ocr=False):
     from docling.document_converter import DocumentConverter, PdfFormatOption
     from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
     from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions, OcrMode
+    from docling.datamodel.pipeline_options import PdfPipelineOptions, TesseractCliOcrOptions, OcrMode
     options=PdfPipelineOptions()
     options.do_ocr=True
     options.do_table_structure=True
-    # RapidOCR otherwise silently drops entire recognized lines below 0.5.
-    # Preserve uncertain text for human review instead of hiding it.
-    options.ocr_options=RapidOcrOptions(text_score=0.0,
+    # Explicit engine and installed official tessdata; never use auto-selection.
+    options.ocr_options=TesseractCliOcrOptions(lang=list(OCR_LANGUAGES),
         mode=OcrMode.FULL_PAGE if full_page_ocr else OcrMode.DEFAULT)
+    options.enable_remote_services=False
+    options.allow_external_plugins=False
+    options.do_code_enrichment=False
+    options.do_formula_enrichment=False
+    options.do_picture_classification=False
+    options.do_picture_description=False
     options.generate_parsed_pages=True
     if os.environ.get('DOCLING_ARTIFACTS_PATH'):
         options.artifacts_path=Path(os.environ['DOCLING_ARTIFACTS_PATH'])
@@ -81,8 +86,8 @@ def convert(path: Path, max_tokens=768):
     tokenizer=OpenAITokenizer(tokenizer=tiktoken.get_encoding('cl100k_base'),max_tokens=max_tokens)
     chunker=HybridChunker(tokenizer=tokenizer,merge_peers=True,repeat_table_header=True)
     blocks=[]; by_ref={}; page_text={}
-    parser_version=version('docling')
-    parser_identity=parser_version+(':pypdfium2' if path.suffix.lower()=='.pdf' else '')
+    parser_version=version('docling-slim')
+    parser_identity=parser_version+(':pypdfium2:'+OCR_POLICY if path.suffix.lower()=='.pdf' else '')
     for item,_ in document.iterate_items():
         label=str(item.label.value)
         text=getattr(item,'text',None)

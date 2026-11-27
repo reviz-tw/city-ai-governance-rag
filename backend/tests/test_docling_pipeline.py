@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.core.config import settings
 from app.services import documents,docling_pipeline,rechunk,store,jobs,auth
+from docling_worker.quality import OCR_POLICY
 
 @pytest.fixture
 def parser(monkeypatch):
@@ -14,7 +15,7 @@ def parser(monkeypatch):
             refs=[dict(block_id=block['id'],start=0,end=len(block['text']),page=1)],algorithm='docling-hybrid-v1')],
             warnings=[],original_hash=hashlib.sha256(data).hexdigest(),parser_version='2.134.0',tokenizer='cl100k_base',
             max_tokens=768,pdf_backend='pypdfium2' if filename.endswith('.pdf') else None,schema_version=1,source_reference_precision='document-element',
-            ocr_policy='rapidocr-scan-fullpage-preserve-v1',ocr_audit=[])
+            ocr_policy=OCR_POLICY,ocr_audit=[])
     monkeypatch.setattr(docling_pipeline,'parse',parse)
     return parse
 
@@ -45,14 +46,17 @@ def test_quality_warnings_survive_upload_and_candidate_application(parser,monkey
     assert documents.get(doc.id).metadata_json['docling']['warnings']==['OCR_LOW_CONFIDENCE: pages 1']
 
 
-def test_old_ocr_policy_is_not_reused_but_new_policy_is(parser):
+@pytest.mark.parametrize('old_policy',[None,'rapidocr-scan-fullpage-preserve-v1'])
+def test_old_ocr_policy_is_not_reused_but_new_policy_is(parser,old_policy):
     result=documents.create(b'synthetic','scan.pdf','application/pdf',{'language':'zh-TW'})
     doc=documents.get(result['id'])
     proposed=rechunk.generate(doc.id)
     with store.session() as db:
         candidate=db.get(store.DoclingProposal,proposed['id'])
-        candidate.details={k:v for k,v in candidate.details.items() if k!='ocr_policy'}
+        candidate.details={**candidate.details,'ocr_policy':old_policy}
         db.commit()
+    with pytest.raises(HTTPException,match='obsolete'):
+        rechunk.apply(doc.id,proposed['id'],doc.draft_revision)
     new=rechunk.generate(doc.id)
     assert new['id']!=proposed['id'] and not new['reused']
     assert rechunk.generate(doc.id)['id']==new['id']
@@ -173,7 +177,7 @@ def test_large_stored_source_uses_trusted_storage_not_http_upload(monkeypatch):
     monkeypatch.setattr(id_token,'fetch_id_token',lambda *args:'test-token')
     data=b'x'*(21*1024*1024)
     block=dict(id='b',text='Policy',page=1)
-    payload=dict(schema_version=1,original_hash=hashlib.sha256(data).hexdigest(),blocks=[block],
+    payload=dict(schema_version=1,ocr_policy=OCR_POLICY,original_hash=hashlib.sha256(data).hexdigest(),blocks=[block],
         chunks=[dict(id='c',order=0,content='Policy',refs=[dict(block_id='b',start=0,end=6,page=1)])])
     captured={}
     class Response:
@@ -288,7 +292,7 @@ def test_remote_stream_requires_completion_and_closes_connection(monkeypatch,ter
     monkeypatch.setattr(settings,'DOCLING_SERVICE_URL','https://processor.example.test')
     monkeypatch.setattr(id_token,'fetch_id_token',lambda *args:'test-token')
     data=b'Policy';block=dict(id='b',text='Policy',page=1)
-    payload=dict(schema_version=1,original_hash=hashlib.sha256(data).hexdigest(),blocks=[block],chunks=[dict(id='c',order=0,content='Policy',refs=[dict(block_id='b',start=0,end=6,page=1)])])
+    payload=dict(schema_version=1,ocr_policy=OCR_POLICY,original_hash=hashlib.sha256(data).hexdigest(),blocks=[block],chunks=[dict(id='c',order=0,content='Policy',refs=[dict(block_id='b',start=0,end=6,page=1)])])
     class Response:
         status_code=200
         headers={'Content-Type':'application/x-ndjson'}

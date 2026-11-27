@@ -63,6 +63,10 @@ def normalize_english_dates(text, language):
         day = r'(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?'
         text = re.sub(r'\b'+name+r'\s+('+day+r')\b',lambda m:str(number)+' '+m[1],text,flags=re.I)
         text = re.sub(r'\b('+day+r')\s+'+name+r'\b',lambda m:m[1]+' '+str(number),text,flags=re.I)
+        # Month/year precision is common in the report's subscriber statistics.
+        # A slash keeps the month and year distinct during grouping normalization.
+        text = re.sub(r'\b'+name+r'\s+([12]\d{3})\b',
+                      lambda m:f'{number}/{m[1]}',text,flags=re.I)
     def clock(m):
         hour = int(m[1]) % 12 + (12 if m[3].lower().startswith('p') else 0)
         return f'{hour}:{m[2]}'
