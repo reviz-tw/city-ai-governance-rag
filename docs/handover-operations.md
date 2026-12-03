@@ -48,4 +48,8 @@
 
 透過 GCP Console 唯讀核對：Cloud SQL 自動備份啟用、保留 7 份，2026-12-03 04:01:59（臺灣時間）備份成功，備份在 asia 多地區，PITR 未啟用。`city-governance-cleanup` 每小時第 15 分執行，09:15:05 成功。這不是還原演練結果。
 
-專案可見的 5 個 GCS bucket 皆未設 bucket retention，未發現獨立合格稽核封存 bucket；Monitoring 顯示告警政策 0。上述項目仍須配置後驗證；本機封存與異常事件測試不能替代。
+最初核對時沒有合格稽核封存 bucket，且告警政策為 0。依使用者核准，已建立 `tdf-ocf-city-governance-audit`（asia-east1），統一存取、禁止公開、365 天保留並鎖定，讀回 `isLocked=true`。已建立告警政策及 `hcchien@reviz.tw` 通知管道；發出明確標記的測試事件，收件結果另記錄。
+
+Cloud Run 使用既有 compute 服務帳號，專案層原有 `roles/storage.admin`／`roles/storage.objectAdmin`，足以存取新 bucket；本次未擴大 IAM，但不能宣稱現況已達最小權限。後續應將執行、建置及部署身份分離，再逐項縮減，避免直接移除造成既有索引／背景作業中斷。
+
+封存名稱已補入 `infra/env.dev.yaml`，須以後續 GitHub CI/CD 發布才會由應用使用。完整證據見 `delivery/evidence/cloud-verification.md`。
