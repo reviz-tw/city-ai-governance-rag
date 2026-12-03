@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ConversationHistory} from './components/ConversationHistory';
 import {AccountManagement} from './components/AccountManagement';
+import {AccountProfile} from './components/AccountProfile';
 import {Header} from './components/Header';
 import {ChatView} from './components/ChatView';
 import {Login} from './components/Login';
@@ -128,6 +129,7 @@ export default function App() {
       {artifact && <ArtifactPanel kind={artifact.kind} message={artifact.message} onClose={()=>setArtifact(null)} key={`${artifact.kind}-${artifact.message.id}`}/>}
       {adminMode && <Library admin={user.admin} standalone editor={user.editor} onSessionExpired={()=>setReauthenticating(true)} onDraftDirtyChange={setHasUnsavedDraft} onClose={()=>location.assign('/')}/>}
       {panel === 'accounts' && user.admin && <AccountManagement email={user.email} onClose={()=>setPanel('')}/>}
+      {panel === 'profile' && <AccountProfile onClose={()=>setPanel('')}/>}
       {panel === 'tasks' && <TaskHistory onClose={()=>setPanel('')}/>}
       {panel === 'mcp' && <MCPAccess onClose={()=>setPanel('')}/>}
       {source && <SourceReader citation={source} onClose={()=>setSource(null)} key={JSON.stringify([lang,source.document_id,source.citation_id,source.chunk_id,source.block_ids,source.version])}/>}

@@ -1,3 +1,5 @@
+from app.services.membership import POLICY
+CONSENT = {k: POLICY[k] for k in ("terms_version", "privacy_version")}
 import json
 import logging
 from types import SimpleNamespace
@@ -78,7 +80,7 @@ def test_http_stream_and_request_header_share_one_trace_across_worker_threads(mo
     caplog.set_level(logging.INFO,logger='app.services.rag_timing')
     with TestClient(main.app) as client:
         headers={'origin':'http://localhost:5173'}
-        assert client.post('/api/auth/login',headers=headers,json={'credential':'test-token'}).status_code==200
+        assert client.post('/api/auth/login',headers=headers,json={**CONSENT, 'credential':'test-token'}).status_code==200
         sid=client.post('/api/sessions',headers=headers).json()['id']
         response=client.post('/api/chat/stream',headers=headers,json={'query':'What is the AI policy?','session_id':sid})
     assert response.status_code==200

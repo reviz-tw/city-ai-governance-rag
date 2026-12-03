@@ -1,3 +1,5 @@
+from app.services.membership import POLICY
+CONSENT = {k: POLICY[k] for k in ("terms_version", "privacy_version")}
 import pytest
 from fastapi import HTTPException, Response
 from starlette.requests import Request
@@ -15,6 +17,8 @@ def test_management_and_live_authorization():
     token=as_admin()
     try:
         accounts.create_account(accounts.AccountInput(email=' NEW@example.test ', role='reader'))
+        from app.services import membership
+        membership.admit_identity({'sub':'new','email':'new@example.test'}, **{'terms':POLICY['terms_version'], 'privacy':POLICY['privacy_version']})
         assert auth.allowed_user(auth.User('new','new@example.test')).editor is False
         accounts.update_account('new@example.test', accounts.AccountUpdate(role='editor',active=True))
         assert auth.User('new','new@example.test').editor
@@ -66,8 +70,8 @@ def test_api_cookie_revocation_and_role_change(monkeypatch):
         'sub':credential,'email':credential+'@example.test','email_verified':True})
     headers={'origin':'http://localhost:5173'}
     with TestClient(app) as admin, TestClient(app) as editor:
-        assert admin.post('/api/auth/login',json={'credential':'admin'},headers=headers).status_code==200
-        assert editor.post('/api/auth/login',json={'credential':'editor'},headers=headers).status_code==200
+        assert admin.post('/api/auth/login',json={**CONSENT, 'credential':'admin'},headers=headers).status_code==200
+        assert editor.post('/api/auth/login',json={**CONSENT, 'credential':'editor'},headers=headers).status_code==200
         assert editor.get('/api/accounts').status_code==403
         assert admin.post('/api/accounts',json={'email':'new@example.test'},headers=headers).status_code==201
         assert admin.patch('/api/accounts/editor@example.test',json={'role':'reader','active':True},headers=headers).status_code==200
@@ -75,7 +79,8 @@ def test_api_cookie_revocation_and_role_change(monkeypatch):
         assert admin.patch('/api/accounts/editor@example.test',json={'role':'reader','active':False},headers=headers).status_code==200
         assert editor.get('/api/auth/me').status_code==403
         assert admin.delete('/api/accounts/editor@example.test',headers=headers).status_code==200
-        assert editor.post('/api/auth/login',json={'credential':'editor'},headers=headers).status_code==403
+        assert editor.post('/api/auth/login',json={**CONSENT, 'credential':'editor'},headers=headers).status_code==202
+        assert editor.get('/api/library').status_code == 401
         logs_res = admin.get('/api/accounts/audit-logs')
         assert logs_res.status_code == 200
         logs = logs_res.json()
@@ -138,7 +143,7 @@ def test_error_masking_and_mcp_cors_origin_restriction(monkeypatch):
     monkeypatch.setattr(vertex_search, 'list_governance_documents', boom)
     headers = {'origin': 'http://localhost:5173'}
     with TestClient(app) as client:
-        assert client.post('/api/auth/login', json={'credential': 'editor'}, headers=headers).status_code == 200
+        assert client.post('/api/auth/login', json={**CONSENT, 'credential': 'editor'}, headers=headers).status_code == 200
         res = client.get('/api/documents/list')
         assert res.status_code == 500
         assert 'SENSITIVE_INTERNAL_DB_PATH' not in res.text

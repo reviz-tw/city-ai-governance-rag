@@ -1,0 +1,56 @@
+
+> city-governance-web@1.0.0 test
+> node --test tests/*.test.cjs
+
+✔ Pending, rejected and deactivated applicants never become an authenticated UI user (0.337917ms)
+✔ Only a complete authenticated response opens the application (0.290292ms)
+✔ All supported interfaces explain mandatory approval and account requests (0.105792ms)
+✔ Streaming reveal advances monotonically as new fragments arrive and drains bursts (1.330333ms)
+✔ Citation markers split between network fragments wait until complete (0.149125ms)
+✔ Full answers preserve the preview and reveal complete Unicode characters and citations (0.206542ms)
+✔ Full-answer arrival and completion retain reading position even if waiting was batched away (0.055292ms)
+✔ SSE preserves multilingual text split across every byte boundary (4.781833ms)
+✔ SSE rejects truncated streams instead of silently losing text (0.236208ms)
+✔ Unsupported preferences fall back and removed content languages are unavailable (0.071292ms)
+✔ Chunk split keeps sentence boundaries and original pages/ranges (0.195833ms)
+✔ Edited text splits without inventing precise source locations (0.196958ms)
+✔ Document list reports expired login and invalid payloads instead of array errors (7.916959ms)
+✔ Every panel label has all six locales with consistent substitutions (1.900667ms)
+✔ Live model citation formats select only cited sources for output actions (0.334ms)
+✔ Output actions bind to the selected answer and deduplicate its original passages (0.068666ms)
+✔ Outputs never include uncited retrieved documents (0.025834ms)
+✔ Requests only drive.file and starts OAuth popup synchronously from the click (0.984416ms)
+✔ Creates native Slides from the authorized PPTX without sending Google credentials to our backend (13.354708ms)
+✔ Reuses an existing native copy without overwriting user edits or re-uploading (1.77425ms)
+✔ Does not create a file for wrong Google account (0.440125ms)
+✔ Does not create a file for changed app session (0.209041ms)
+✔ Does not create a file for revoked source access (0.197125ms)
+✔ Does not create a file for updated source (0.180583ms)
+✔ Does not create a file for expired output (0.156084ms)
+✔ Does not create a file for unsupported conversion (2.078916ms)
+✔ Rejects upload locations outside Google before exposing a bearer token (0.545958ms)
+✔ Does not report PowerPoint-only imports as native Slides (1.251292ms)
+✔ Reports expired authorization and never blindly retries an uncertain upload (1.704125ms)
+✔ zh: new feature surfaces render in the selected locale (4.871958ms)
+✔ en: new feature surfaces render in the selected locale (0.966834ms)
+✔ ja: new feature surfaces render in the selected locale (0.576875ms)
+✔ fr: new feature surfaces render in the selected locale (0.555125ms)
+✔ es: new feature surfaces render in the selected locale (0.491583ms)
+✔ ru: new feature surfaces render in the selected locale (0.402625ms)
+✔ OCR warnings translate known codes while preserving pages and unknown diagnostics (0.13825ms)
+✔ Account errors keep their meaning rather than using generic conflict text (0.070042ms)
+✔ Components do not introduce hardcoded visible labels or confirmation messages (13.0465ms)
+✔ zh: saved translations distinguish waiting, running and failed chunks (0.605417ms)
+✔ en: saved translations distinguish waiting, running and failed chunks (0.151459ms)
+✔ ja: saved translations distinguish waiting, running and failed chunks (0.109375ms)
+✔ fr: saved translations distinguish waiting, running and failed chunks (0.100083ms)
+✔ es: saved translations distinguish waiting, running and failed chunks (0.103167ms)
+✔ ru: saved translations distinguish waiting, running and failed chunks (0.094958ms)
+ℹ tests 44
+ℹ suites 0
+ℹ pass 44
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 296.368709

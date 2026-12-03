@@ -1,3 +1,5 @@
+from app.services.membership import POLICY
+CONSENT = {k: POLICY[k] for k in ("terms_version", "privacy_version")}
 import io
 import json
 import time
@@ -157,7 +159,7 @@ def test_auth_rejects_anonymous_and_untrusted_origin(monkeypatch):
         assert client.get('/api/auth/config').status_code==200
         assert client.get('/api/library').status_code==401
         assert client.post('/api/artifacts',json={}).status_code==401
-        assert client.post('/api/auth/login',json={'credential':'x'}).status_code==403
+        assert client.post('/api/auth/login',json={**CONSENT, 'credential':'x'}).status_code==403
         assert client.get('/api/health').status_code==200
 
 
@@ -168,9 +170,9 @@ def test_api_cookie_session_and_mcp_tool_contract(source,monkeypatch):
     import app.main as main_module
     monkeypatch.setattr(main_module,'session_manager',None)
     import asyncio
-    monkeypatch.setattr(auth,'verify_google',lambda token:User('editor','editor@example.test'))
+    monkeypatch.setattr(auth,'verify_google_identity',lambda token:{'sub':'editor','email':'editor@example.test','email_verified':True})
     with TestClient(app) as client:
-        response=client.post('/api/auth/login',json={'credential':'test'},headers={'origin':'http://localhost:5173'})
+        response=client.post('/api/auth/login',json={**CONSENT, 'credential':'test'},headers={'origin':'http://localhost:5173'})
         assert response.status_code==200
         assert client.get('/api/library').status_code==200
         assert client.get('/api/library/'+source['id']).json()['id']==source['id']

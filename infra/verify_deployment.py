@@ -47,13 +47,21 @@ state = describe()
 check_identity(state)
 candidate = next(t['url'] for t in state['status']['traffic']
                  if t.get('tag') == 'candidate' and t.get('revisionName') == revision)
-for path in ['/api/health', '/api/auth/config', '/admin/']:
+for path in ['/api/health', '/api/auth/config', '/api/auth/policies', '/admin/']:
     with urllib.request.urlopen(candidate + path, timeout=60) as response:
         body = response.read().decode()
         if path == '/admin/' and '/assets/' not in body:
             raise SystemExit('Admin route did not serve the authenticated application')
         if path == '/api/health' and json.loads(body).get('status') != 'ok':
             raise SystemExit('Candidate health check failed')
+        if response.headers.get('X-Content-Type-Options') != 'nosniff' or response.headers.get('X-Frame-Options') != 'DENY':
+            raise SystemExit('Candidate response protection missing')
+        if 'frame-ancestors' not in response.headers.get('Content-Security-Policy', ''):
+            raise SystemExit('Candidate CSP missing')
+        if path == '/api/auth/policies':
+            policy = json.loads(body)
+            if not all(policy.get(key) for key in ['terms_version', 'privacy_version', 'policy_hash', 'zh', 'en']):
+                raise SystemExit('Candidate consent policies missing')
 try:
     urllib.request.urlopen(candidate + '/api/library', timeout=60)
 except urllib.error.HTTPError as error:

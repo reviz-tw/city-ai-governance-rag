@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
 import {useLocale} from '../lib/locale';
+import {AccountAdmission} from './AccountAdmission';
 type Account = {email:string; role:string; active:boolean};
 const roles = ['reader', 'editor', 'admin'] as const;
 export function AccountManagement({email, onClose}:{email:string; onClose:()=>void}) {
@@ -21,6 +22,7 @@ export function AccountManagement({email, onClose}:{email:string; onClose:()=>vo
   return <section className="account-management" aria-label={t('accounts')}>
     <div className="account-heading"><h2>{t('accounts')}</h2><button className="btn btn-secondary" onClick={onClose}>{t('close')}</button></div>
     <p>{t('accountIntro')}</p>
+    <AccountAdmission onChange={load}/>
     {error != null && <p role="alert">{errorText(error)}</p>}
     <form onSubmit={e=>{e.preventDefault();save('/api/accounts','POST',{email:newEmail,role,active:true});}} className="account-create">
       <label>{t('email')}<input className="input" type="email" required maxLength={320} value={newEmail} onChange={e=>setNewEmail(e.target.value)}/></label>

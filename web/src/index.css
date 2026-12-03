@@ -376,3 +376,15 @@
 .conversation-summaries details details {padding:8px 12px;border-left:2px solid var(--color-divider);}
 
 .docling-drafts {padding:16px;border:1px solid var(--color-divider);border-radius:12px;margin:16px 0;}
+
+.account-policies {text-align:left; margin:1.25rem 0; display:grid; gap:.8rem;}
+.account-policies details {border:1px solid #d7d4dc; border-radius:.5rem; padding:.75rem;}
+.account-policies details[open] {max-height:20rem; overflow-y:auto;}
+.account-policies summary {cursor:pointer; font-weight:600;}
+.account-policies p {line-height:1.65; font-size:.9rem;}
+.account-policies label, .account-admission form label {display:block; margin:.6rem 0;}
+.account-policies input, .account-admission input[type=checkbox] {margin-inline-end:.6rem;}
+.account-request {border-bottom:1px solid #d7d4dc; padding:1rem 0; overflow-wrap:anywhere;}
+.account-request textarea,.account-admission textarea {display:block; width:100%; min-height:5rem; margin:.5rem 0;}
+.account-management dd {margin:0 0 .8rem; overflow-wrap:anywhere;}
+.account-admission {margin:1rem 0 1.5rem;}

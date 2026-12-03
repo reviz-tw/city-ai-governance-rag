@@ -1,0 +1,38 @@
+{
+  "terms_version": "2026-12-03-v1",
+  "privacy_version": "2026-12-03-v1",
+  "zh": {
+    "terms_title": "使用條款",
+    "terms": [
+      "本系統提供城市人工智慧治理資料的研究、檢索、翻譯及成果草稿。人工智慧回答與翻譯可能有錯誤，對外引用或決策前須核對原始資料。",
+      "僅得上傳有權處理的內容，並遵守文件分享權限。不得嘗試越權存取、干擾服務或上傳惡意檔案。",
+      "所有已驗證的 Google 帳號均可在同意後提出註冊申請，須經工作區管理者核准才可使用；核准後預設為一般讀者。未核准前無法存取研究資料。可在個人帳號頁提出停用或個人資料刪除申請，由管理者審核及回覆。"
+    ],
+    "privacy_title": "個人資料告知",
+    "privacy": [
+      "為驗證身份、管理權限與提供研究服務，系統從 Google 取得已驗證的電子郵件、顯示名稱及帳號識別碼，保存同意版本與時間；不取得或保存 Google 密碼。若不同意，無法登入使用研究服務。",
+      "對話、摘要、上傳文件、譯文及工作成果依功能保存；操作及安全紀錄可能包含帳號、時間、IP 位址與操作目標。對話僅本人可閱覽或刪除；共用文件依所設定權限提供存取。",
+      "檢索與生成使用 Google Cloud / Vertex AI / Gemini；資料處理可能跨區。另存 Google Slides 時才另行請求 Google Drive 授權，副本留在本人 Drive，由本人管理。",
+      "一般成果任務預設保存 24 小時，重新解析任務七天；原始文件、發布歷史、對話及持久譯文不套用此期限。發布歷史至少保留 60 天。帳號停用不會自動刪除研究資料。",
+      "可在個人帳號頁檢視身份與同意紀錄、提出停用或刪除申請。核准個人資料刪除時，移除本人對話與個人成果，撤銷存取；研究文件、發布歷史、必要稽核與備份分開處理，管理者須在回覆中說明保留範圍與理由，不宣稱備份已即時刪除。",
+      "一般安全稽核在資料庫至少保存 365 天；只有完成私有且已鎖定保留期限的封存、校驗與讀回核對後，才移除到期的資料庫副本。未配置合格封存時持續保留。失敗翻譯的診斷樣本預設保存 30 天，由排程清理。"
+    ]
+  },
+  "en": {
+    "terms_title": "Terms of use",
+    "terms": [
+      "This service supports research, retrieval, translation and draft outputs about city AI governance. AI answers and translations can contain errors. Check original sources before publication or decisions.",
+      "Upload only material you are authorized to process and respect sharing permissions. Do not attempt unauthorized access, disrupt the service or upload malicious files.",
+      "Any verified Google account may submit a registration request after consent. Workspace administrator approval is required before access is enabled, initially as a reader. Pending applicants cannot access research data. You may request account deactivation or personal data deletion from your account page for administrator review and response."
+    ],
+    "privacy_title": "Privacy notice",
+    "privacy": [
+      "For identity verification, access control and research services, we receive your verified email, display name and account identifier from Google, and record consent versions and timestamps. We do not receive or store your Google password. Without consent, you cannot sign in to the research service.",
+      "Conversations, summaries, uploaded documents, translations and outputs are stored according to their functions. Operational and security records may include your account, time, IP address and action targets. Only you can read or delete your conversations; shared documents follow their access permissions.",
+      "Retrieval and generation use Google Cloud / Vertex AI / Gemini and may process data across regions. Google Drive authorization is requested separately when you save Google Slides. Copies remain in your own Drive under your control.",
+      "Output tasks expire after 24 hours by default; reprocessing tasks after seven days. These limits do not apply to original documents, publication history, conversations or persistent translations. Publication history is retained for at least 60 days. Deactivation does not automatically delete research data.",
+      "Your account page provides your identity and consent history and accepts deactivation or deletion requests. Approved personal data deletion removes your conversations and personal outputs and revokes access. Research documents, publication history, necessary audit records and backups are handled separately. The administrator must explain retained data and reasons in the response; backup deletion is not claimed to be immediate.",
+      "Security audit records remain in the database for at least 365 days. Expired database copies are removed only after verified read-back from a private archive with a locked retention policy. Records remain if no compliant archive is configured. Failed-translation diagnostic samples are retained for 30 days by default and removed by scheduled cleanup."
+    ]
+  }
+}

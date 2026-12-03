@@ -1,0 +1,13 @@
+{
+  "displayName": "City AI governance authentication and audit failures",
+  "combiner": "OR",
+  "conditions": [{
+    "displayName": "Authentication failure spike or audit persistence failure",
+    "conditionMatchedLog": {
+      "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"city-rag-backend-dev\" AND (jsonPayload.action=\"auth.failure_spike\" OR jsonPayload.event=\"security_audit_persist_warning\" OR jsonPayload.event=\"auth_monitor_failure\" OR textPayload:\"auth.failure_spike\" OR textPayload:\"security_audit_persist_warning\" OR textPayload:\"auth_monitor_failure\")"
+    }
+  }],
+  "alertStrategy": {"notificationRateLimit": {"period": "300s"}, "autoClose": "1800s"},
+  "enabled": true,
+  "notificationChannels": []
+}

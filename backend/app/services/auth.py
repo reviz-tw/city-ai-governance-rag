@@ -15,6 +15,7 @@ class User:
     id: str
     email: str
     role: str | None = None
+    verify_live: bool = False
 
     @property
     def admin(self):
@@ -33,7 +34,7 @@ def require_user() -> User:
     user = current_user.get()
     if user is None:
         raise HTTPException(401, 'Sign in with Google to continue')
-    return user
+    return allowed_user(user) if user.verify_live else user
 
 
 def require_editor() -> User:
@@ -45,30 +46,45 @@ def require_editor() -> User:
     return user
 
 
-def allowed_user(user: User) -> User:
+def allowed_user(user: User, generation: int | None = None) -> User:
     from app.services.accounts import role_for
     role = role_for(user.email)
     if role is None:
         from app.services import audit
         audit.record('auth.access.denied', actor=user.email, target=user.email, status='denied')
         raise HTTPException(403, 'This account is not enabled for this workspace')
+    from app.services import membership, store
+    with store.session() as db:
+        profile = db.get(store.AccountProfile, user.email.lower())
+        if not membership.current_consent(profile):
+            raise HTTPException(428, 'Current terms and privacy consent required')
+        if profile.subject != user.id:
+            raise HTTPException(403, 'Google identity does not match the registered account')
+        if generation is not None and generation != profile.session_generation:
+            raise HTTPException(401, 'Session expired')
     # A request-local snapshot, never a login-lifetime permission cache.
     return replace(user, role=role)
 
 
-def verify_google(credential: str) -> User:
+def verify_google_identity(credential: str) -> dict:
     if not settings.GOOGLE_OAUTH_CLIENT_ID:
         raise HTTPException(503, 'Google Sign-In is not configured')
     try:
         info = id_token.verify_oauth2_token(credential, GoogleRequest(), settings.GOOGLE_OAUTH_CLIENT_ID)
-        if not info.get('email_verified') or not info.get('sub'):
+        if info.get('email_verified') is not True or not isinstance(info.get('sub'), str) or not info['sub'] or len(info['sub']) > 200:
             raise ValueError('Unverified identity')
-        user = User(info['sub'], info['email'].lower())
+        from app.services.accounts import AccountInput
+        info['email'] = AccountInput(email=info['email']).email
     except Exception:
         from app.services import audit
         audit.record('auth.login.failed', actor='anonymous', status='failed', details={'reason': 'invalid_google_credential'})
         raise HTTPException(401, 'Invalid or expired Google credential') from None
-    return allowed_user(user)
+    return info
+
+
+def verify_google(credential: str) -> User:
+    info = verify_google_identity(credential)
+    return allowed_user(User(info['sub'], info['email']))
 
 
 def authenticate(request: Request) -> User | None:
@@ -94,7 +110,7 @@ def authenticate(request: Request) -> User | None:
         data = jwt.decode(cookie, settings.AUTH_SESSION_SECRET, algorithms=['HS256'],
                           audience='city-governance', issuer='city-governance',
                           options={'require': ['exp', 'iat', 'sub', 'email']})
-        return allowed_user(User(data['sub'], data['email']))
+        return allowed_user(User(data['sub'], data['email']), generation=data.get('generation', -1))
     except jwt.PyJWTError:
         audit.record('auth.token.rejected', status='denied', details={'reason': 'session_expired_or_invalid'}, request=request)
         raise HTTPException(401, 'Session expired') from None
@@ -112,6 +128,8 @@ router = APIRouter(prefix='/api/auth')
 
 class LoginRequest(BaseModel):
     credential: str = Field(min_length=1, max_length=10000)
+    terms_version: str = Field('', max_length=80)
+    privacy_version: str = Field('', max_length=80)
 
 @router.get('/config')
 def config():
@@ -119,15 +137,22 @@ def config():
 
 @router.post('/login')
 def login(body: LoginRequest, request: Request, response: Response):
-    from app.services import accounts, audit
+    from app.services import accounts, audit, membership
     check_origin(request)
     if len(settings.AUTH_SESSION_SECRET) < 32:
         raise HTTPException(503, 'Session signing secret is not configured')
-    user = verify_google(body.credential)
+    info = verify_google_identity(body.credential)
+    admission = membership.admit_identity(info, body.terms_version, body.privacy_version)
+    if 'access_status' in admission:
+        response.delete_cookie('governance_session', path='/')
+        response.status_code = 202
+        return admission
+    generation = admission['generation']
+    user = allowed_user(User(info['sub'], info['email']))
     accounts.touch_login(user.email)
     now = int(time.time())
     token = jwt.encode(dict(sub=user.id, email=user.email, iss='city-governance', aud='city-governance',
-                            iat=now, exp=now + settings.AUTH_SESSION_SECONDS),
+                            iat=now, exp=now + settings.AUTH_SESSION_SECONDS, generation=generation),
                        settings.AUTH_SESSION_SECRET, algorithm='HS256')
     response.set_cookie('governance_session', token, httponly=True, secure=settings.ENVIRONMENT != 'development' or request.url.scheme == 'https',
                         samesite='strict', max_age=settings.AUTH_SESSION_SECONDS, path='/')

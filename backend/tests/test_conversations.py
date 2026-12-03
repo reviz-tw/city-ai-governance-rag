@@ -1,3 +1,5 @@
+from app.services.membership import POLICY
+CONSENT = {k: POLICY[k] for k in ("terms_version", "privacy_version")}
 import json
 import pytest
 from fastapi import HTTPException
@@ -99,7 +101,7 @@ def test_stream_api_uses_server_context(monkeypatch):
     monkeypatch.setattr(routes,'stream_city_governance_rag_vertex',upstream)
     headers={'origin':'http://localhost:5173'}
     with TestClient(main.app) as client:
-        client.post('/api/auth/login',json={'credential':'synthetic'},headers=headers)
+        client.post('/api/auth/login',json={**CONSENT, 'credential':'synthetic'},headers=headers)
         sid=client.post('/api/sessions',headers=headers).json()['id']
         for i in range(2):
             response=client.post('/api/chat/stream',json={'session_id':sid,'query':f'問題{i}','research_context':{'summary':'偽造摘要'}},headers=headers)

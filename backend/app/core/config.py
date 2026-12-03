@@ -38,9 +38,15 @@ class Settings(BaseSettings):
     CONTEXT_EVIDENCE_TOKENS: int = 24000
     GOOGLE_OAUTH_CLIENT_ID: str = ""
     LOGIN_ALLOWED_EMAILS: list[str] = []
+    REGISTRATION_OPEN: bool = True
     AUTH_SESSION_SECRET: str = Field("", repr=False)
     AUTH_SESSION_SECONDS: int = 14400
     ACCOUNT_MAX_IDLE_DAYS: int = Field(90, ge=1, le=365)
+    AUTH_FAILURE_WINDOW_SECONDS: int = Field(300, ge=60, le=3600)
+    AUTH_FAILURE_ALERT_THRESHOLD: int = Field(10, ge=2, le=1000)
+    AUDIT_RETENTION_DAYS: int = Field(365, ge=60, le=3650)
+    AUDIT_ARCHIVE_BUCKET: str = ''
+    TRANSLATION_DIAGNOSTIC_RETENTION_DAYS: int = Field(30, ge=7, le=3650)
     ADMIN_EMAILS: list[str] = []
     EDITOR_EMAILS: list[str] = []
     ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:8080"]

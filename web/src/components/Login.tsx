@@ -5,12 +5,22 @@ import {useLocale} from '../lib/locale';
 import {InterfaceLanguage, INTERFACE_LANGUAGES, normalizeInterfaceLanguage} from '../lib/languages';
 import {researchCopy} from '../lib/research-copy';
 import {STRINGS} from '../i18n';
+import {accountText} from '../lib/account-copy';
+import {acceptLoginResult} from '../lib/account-login';
 export function Login({onLogin, onLangChange}: {onLogin: (user: any) => void; onLangChange?: (lang: InterfaceLanguage) => void}) {
   const {lang,t,error:errorText} = useLocale();
   const root = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<unknown>(null);
   const [notConfigured, setNotConfigured] = useState(false);
+  const [policy,setPolicy]=useState<any>(null);
+  const [terms,setTerms]=useState(false);
+  const [privacy,setPrivacy]=useState(false);
+  const [admission,setAdmission]=useState<any>(null);
+  const c=(key:Parameters<typeof accountText>[1])=>accountText(lang,key);
+  useEffect(()=>{let active=true;api('/api/auth/policies').then(value=>{if(active)setPolicy(value);}).catch(e=>{if(active)setError(e);});return()=>{active=false;};},[]);
   useEffect(() => {
+    root.current?.replaceChildren();
+    if(!policy||!terms||!privacy)return;
     let active = true;
     setError(null);
     setNotConfigured(false);
@@ -22,7 +32,10 @@ export function Login({onLogin, onLangChange}: {onLogin: (user: any) => void; on
         if (!config.client_id) {setNotConfigured(true); return;}
         window.google.accounts.id.initialize({client_id:config.client_id, callback: async ({credential}: {credential:string}) => {
           if (!active) return;
-          try {const user=await api('/api/auth/login', jsonRequest({credential}));if(active)onLogin(user);} catch (e: any) {if(active)setError(e);}
+          try {
+            const user=await api('/api/auth/login', jsonRequest({credential,terms_version:policy.terms_version,privacy_version:policy.privacy_version}));
+            if(active)acceptLoginResult(user,onLogin,setAdmission);
+          } catch (e: any) {if(active)setError(e);}
         }});
         root.current?.replaceChildren();
         window.google.accounts.id.renderButton(root.current, {theme:'outline', size:'large', shape:'pill', text:'signin_with', locale:lang==='zh'?'zh-TW':lang, width:Math.min(400, root.current?.clientWidth || 300)});
@@ -30,12 +43,19 @@ export function Login({onLogin, onLangChange}: {onLogin: (user: any) => void; on
     };
     void initialize();
     return () => {active = false;};
-  }, [onLogin,lang]);
+  }, [onLogin,lang,policy,terms,privacy]);
   return <main className="login-page"><div className="login-card">
     {onLangChange && <select className="input interface-language" aria-label={researchCopy(lang).languageLabel} value={lang} onChange={e=>onLangChange(normalizeInterfaceLanguage(e.target.value))}>{Object.entries(INTERFACE_LANGUAGES).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select>}
     <p className="eyebrow">{STRINGS[lang].brandSub}</p>
     <h1>{STRINGS[lang].brand}</h1>
     <p className="login-description">{t('loginDescription')}</p>
+    {policy&&<div className="account-policies">
+      {(['terms','privacy'] as const).map(kind=><details key={kind}><summary>{c(kind)} · {policy[`${kind}_version`]}</summary>{policy.zh[kind].map((p:string,i:number)=><p lang="zh-TW" key={`zh-${i}`}>{p}</p>)}{lang!=='zh'&&policy.en[kind].map((p:string,i:number)=><p lang="en" key={`en-${i}`}>{p}</p>)}</details>)}
+      <label><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>{c('agreeTerms')}</label>
+      <label><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/>{c('agreePrivacy')}</label>
+      {(!terms||!privacy)&&<p>{c('consentFirst')}</p>}
+    </div>}
+    {admission&&<div role="status"><p>{c('awaiting')}</p>{admission.request&&<><p>{c(admission.request.kind)} · {c(admission.request.status)}</p><p>{admission.request.review_note}</p></>}</div>}
     <div className="google-signin" ref={root}/>
     {notConfigured && <p role="alert">{t('loginNotConfigured')}</p>}
     {error != null && <p role="alert">{errorText(error)}</p>}

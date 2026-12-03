@@ -260,6 +260,58 @@ class AccountInitialization(Base):
     __tablename__ = 'account_initialization'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
+
+class AuthFailureWindow(Base):
+    __tablename__ = 'auth_failure_windows'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[float] = mapped_column(Float, index=True)
+
+
+class AccountProfile(Base):
+    __tablename__ = 'account_profiles'
+    email: Mapped[str] = mapped_column(String(320), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(200), unique=True)
+    display_name: Mapped[str] = mapped_column(String(160), default='')
+    terms_version: Mapped[str] = mapped_column(String(80), default='')
+    privacy_version: Mapped[str] = mapped_column(String(80), default='')
+    consent_at: Mapped[float] = mapped_column(Float, default=0)
+    session_generation: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AccountConsent(Base):
+    __tablename__ = 'account_consents'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(200), index=True)
+    terms_version: Mapped[str] = mapped_column(String(80))
+    privacy_version: Mapped[str] = mapped_column(String(80))
+    policy_hash: Mapped[str] = mapped_column(String(64))
+    accepted_at: Mapped[float] = mapped_column(Float)
+
+
+class RegistrationPolicy(Base):
+    __tablename__ = 'registration_policy'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    allow_all: Mapped[bool] = mapped_column(Boolean, default=False)
+    emails: Mapped[list] = mapped_column(JSON, default=list)
+    domains: Mapped[list] = mapped_column(JSON, default=list)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AccountRequest(Base):
+    __tablename__ = 'account_requests'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    subject: Mapped[str] = mapped_column(String(200), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(40), default='pending')
+    created_at: Mapped[float] = mapped_column(Float, default=time.time)
+    reviewed_at: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reviewed_by: Mapped[str] = mapped_column(String(320), default='')
+    review_note: Mapped[str] = mapped_column(String(1000), default='')
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+
 class ChatSession(Base):
     __tablename__ = 'chat_sessions'
     id: Mapped[str] = mapped_column(String(100), primary_key=True)

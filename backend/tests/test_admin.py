@@ -1,3 +1,5 @@
+from app.services.membership import POLICY
+CONSENT = {k: POLICY[k] for k in ("terms_version", "privacy_version")}
 import time
 import pytest
 from fastapi.testclient import TestClient
@@ -10,13 +12,13 @@ from app.services.auth import User
 def client(monkeypatch):
     import app.main as main
     monkeypatch.setattr(main, 'session_manager', None)
-    monkeypatch.setattr(auth, 'verify_google', lambda token: User(token, token + '@example.test'))
+    monkeypatch.setattr(auth, 'verify_google_identity', lambda token: {'sub':token, 'email':token+'@example.test', 'email_verified':True})
     with TestClient(main.app) as client:
         yield client
 
 
 def login(client, role):
-    response = client.post('/api/auth/login', json={'credential': role}, headers={'origin': 'http://localhost:5173'})
+    response = client.post('/api/auth/login', json={**CONSENT, 'credential': role}, headers={'origin': 'http://localhost:5173'})
     assert response.status_code == 200
 
 

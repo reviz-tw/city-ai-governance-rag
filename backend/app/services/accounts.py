@@ -11,6 +11,10 @@ from app.services import audit, store
 def bootstrap():
     now = time.time()
     with store.session() as db:
+        if not db.get(store.RegistrationPolicy, 1):
+            db.add(store.RegistrationPolicy(id=1, enabled=settings.REGISTRATION_OPEN,
+                allow_all=settings.REGISTRATION_OPEN, emails=[], domains=[], revision=1))
+            db.commit()
         if db.get(store.AccountInitialization, 1):
             return
         admins = {s.strip().lower() for s in settings.ADMIN_EMAILS}
@@ -67,6 +71,8 @@ def disable_idle_accounts() -> list[str]:
                 account.active = False
                 account.updated_at = now
                 account.updated_by = 'system:idle-policy'
+                from app.services.membership import revoke_access
+                revoke_access(db, account.email)
                 db.flush()
                 disabled.append(account.email)
                 audit.record(
@@ -102,6 +108,8 @@ def role_for(email):
             account.active = False
             account.updated_at = now
             account.updated_by = 'system:idle-policy'
+            from app.services.membership import revoke_access
+            revoke_access(db, account.email)
             db.commit()
             audit.record(
                 'account.idle_disabled',
@@ -218,15 +226,27 @@ def mutate(email, body=None):
         if actor.email.lower() == email and removing_admin:
             raise HTTPException(409, 'Cannot remove your own access or administrator role')
         if body is None:
-            db.delete(account)
+            # Retain a disabled admission tombstone so domain registration cannot
+            # resurrect an administrator-removed account or orphan its identity.
+            account.active = False
+            account.updated_at = now
+            account.updated_by = actor.email
             result = {'deleted': True}
         else:
             account.role, account.active = body.role, body.active
             account.updated_at = now
             account.updated_by = actor.email
             if body.active:
+                pending = db.scalar(select(store.AccountRequest).where(store.AccountRequest.email == email,
+                    (store.AccountRequest.status == 'processing') | ((store.AccountRequest.kind == 'register') &
+                    (store.AccountRequest.status == 'pending'))))
+                if pending:
+                    raise HTTPException(409, 'Review the pending account request before enabling access')
                 account.last_active_at = now
             result = serialize(account)
+        if body is None or not body.active:
+            from app.services.membership import revoke_access
+            revoke_access(db, email)
         db.commit()
     if body is None:
         audit.record(

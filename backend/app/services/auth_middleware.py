@@ -22,7 +22,7 @@ class AuthenticationMiddleware:
             'source_ip': audit.client_ip(request),
             'path': audit.request_path(request),
         })
-        public = path in {'/api/auth/config','/api/auth/login','/api/auth/logout','/api/health'}
+        public = path in {'/api/auth/config','/api/auth/policies','/api/auth/login','/api/auth/logout','/api/health'}
         try:
             with span('authentication'):
                 user = None if public else await run_in_threadpool(authenticate, request)
@@ -57,7 +57,7 @@ class AuthenticationMiddleware:
             raise
         # MCP transports can retain execution context beyond this HTTP request.
         # Keep their live role lookup; Web roles are cached only for one request.
-        if user and path.startswith('/mcp'):user=User(user.id,user.email)
+        if user and path.startswith('/mcp'):user=User(user.id,user.email,verify_live=True)
         token = current_user.set(user)
         owned_sessions = []
         async def authenticated_send(message):

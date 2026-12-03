@@ -1,0 +1,46 @@
+import type {InterfaceLanguage} from './languages';
+const words = {
+  profile:['個人帳號','My account','アカウント','Mon compte','Mi cuenta','Моя учётная запись'],
+  name:['顯示名稱','Display name','表示名','Nom affiché','Nombre visible','Отображаемое имя'],
+  subject:['Google 帳號識別碼','Google account ID','Google アカウント ID','Identifiant Google','ID de cuenta de Google','Идентификатор Google'],
+  consents:['同意紀錄','Consent history','同意履歴','Historique des consentements','Historial de consentimiento','История согласий'],
+  terms:['使用條款','Terms of use','利用規約','Conditions d’utilisation','Condiciones de uso','Условия использования'],
+  privacy:['個人資料告知','Privacy notice','プライバシー通知','Avis de confidentialité','Aviso de privacidad','Уведомление о конфиденциальности'],
+  agreeTerms:['我已閱讀並同意使用條款','I have read and agree to the terms','利用規約を読み、同意します','J’ai lu et j’accepte les conditions','He leído y acepto las condiciones','Я прочитал(-а) и принимаю условия'],
+  agreePrivacy:['我已閱讀並同意個人資料告知','I have read and agree to the privacy notice','プライバシー通知を読み、同意します','J’ai lu et j’accepte l’avis de confidentialité','He leído y acepto el aviso de privacidad','Я прочитал(-а) и принимаю уведомление о конфиденциальности'],
+  consentFirst:['請先閱讀並勾選兩項同意，再以 Google 登入或申請帳號。','Read and accept both notices before Google sign-in or registration.','Google ログイン・申請の前に両方を確認し同意してください。','Acceptez les deux avis avant la connexion ou la demande de compte.','Acepte ambos avisos antes de iniciar sesión o solicitar una cuenta.','Примите оба документа перед входом или подачей заявки.'],
+  awaiting:['帳號尚未啟用；註冊申請須經管理員核准。','Access is not enabled. Registration requires administrator approval.','利用は未承認です。管理者の承認が必要です。','Accès non activé. L’inscription exige une approbation.','Acceso no activado. Se requiere aprobación del administrador.','Доступ не активирован. Требуется одобрение администратора.'],
+  requests:['帳號申請','Account requests','アカウント申請','Demandes de compte','Solicitudes de cuenta','Заявки по учётным записям'],
+  register:['註冊申請','Registration','登録申請','Inscription','Registro','Регистрация'],
+  deactivate:['申請停用帳號','Request deactivation','無効化を申請','Demander la désactivation','Solicitar desactivación','Запросить деактивацию'],
+  delete_personal_data:['申請刪除個人資料','Request personal data deletion','個人データ削除を申請','Demander l’effacement des données','Solicitar eliminación de datos','Запросить удаление данных'],
+  pending:['待審核','Pending review','審査待ち','En attente','Pendiente','На рассмотрении'],
+  processing:['刪除處理中','Deletion in progress','削除処理中','Effacement en cours','Eliminación en curso','Удаление выполняется'],
+  approved:['已核准','Approved','承認済み','Approuvée','Aprobada','Одобрено'],
+  rejected:['未核准','Rejected','却下','Refusée','Rechazada','Отклонено'],
+  cancelled:['已取消','Cancelled','キャンセル済み','Annulée','Cancelada','Отменено'],
+  completed:['已完成','Completed','完了','Terminée','Completada','Завершено'],
+  send:['送出申請','Submit request','申請する','Envoyer la demande','Enviar solicitud','Отправить заявку'],
+  cancel:['取消申請','Cancel request','申請取消','Annuler la demande','Cancelar solicitud','Отменить заявку'],
+  review:['審核','Review','審査','Examiner','Revisar','Рассмотреть'],
+  approve:['核准','Approve','承認','Approuver','Aprobar','Одобрить'],
+  reject:['駁回','Reject','却下','Refuser','Rechazar','Отклонить'],
+  note:['審核回覆（說明保留資料與理由）','Response (explain retained data and reasons)','回答（保持するデータと理由）','Réponse (données conservées et motifs)','Respuesta (datos retenidos y motivos)','Ответ (сохраняемые данные и причины)'],
+  warning:['申請須經管理員審核。核准停用後立即停止存取；刪除個人資料會移除本人對話與個人成果，共用研究文件、發布歷史、稽核、備份及 Drive 副本另行處理。','Requests require administrator review. Approved deactivation revokes access. Personal data deletion removes your conversations and outputs; research documents, publication history, audit, backups and Drive copies are handled separately.','管理者の承認が必要です。無効化後はアクセス不可となります。個人データ削除では会話と成果を削除し、研究文書、公開履歴、監査、バックアップ、Drive コピーは別途扱います。','Une approbation est requise. La désactivation retire l’accès. L’effacement supprime vos conversations et résultats ; documents de recherche, historique, audit, sauvegardes et copies Drive sont traités séparément.','Se requiere aprobación. La desactivación revoca el acceso. Se eliminan conversaciones y resultados personales; documentos de investigación, historial, auditoría, copias de seguridad y Drive se gestionan por separado.','Требуется одобрение. Деактивация закрывает доступ. Удаляются ваши диалоги и результаты; исследовательские документы, история публикаций, аудит, резервные копии и Drive обрабатываются отдельно.'],
+  rules:['註冊准入設定','Registration admission','登録受付設定','Règles d’inscription','Reglas de registro','Правила регистрации'],
+  enabled:['接受新帳號申請','Accept new applications','新規申請を受け付ける','Accepter les nouvelles demandes','Aceptar nuevas solicitudes','Принимать новые заявки'],
+  allowAll:['所有已驗證的 Google 帳號均可申請（仍須管理員核准）','Any verified Google account may apply (approval still required)','確認済み Google アカウントから申請可（承認が必要）','Tout compte Google vérifié peut demander l’accès (approbation requise)','Cualquier cuenta Google verificada puede solicitar acceso (requiere aprobación)','Любой подтверждённый аккаунт Google может подать заявку (нужно одобрение)'],
+  emails:['准許申請的 email（每行一個）','Allowed applicant emails (one per line)','申請可能メール（1 行 1 件）','E-mails autorisés (un par ligne)','Correos permitidos (uno por línea)','Разрешённые email (по одному в строке)'],
+  domains:['准許申請的完整網域（每行一個，不含子網域）','Allowed exact domains (one per line; no subdomains)','申請可能な完全ドメイン（1 行 1 件、サブドメイン除外）','Domaines exacts autorisés (un par ligne, sans sous-domaines)','Dominios exactos permitidos (uno por línea, sin subdominios)','Точные разрешённые домены (по одному, без поддоменов)'],
+  save:['儲存設定','Save settings','設定保存','Enregistrer','Guardar','Сохранить'],
+  saved:['已儲存','Saved','保存済み','Enregistré','Guardado','Сохранено'],
+  confirm:['確定送出此申請？','Submit this request?','この申請を送信しますか？','Envoyer cette demande ?','¿Enviar esta solicitud?','Отправить эту заявку?'],
+  confirmReview:['確定提交審核結果？核准刪除會開始移除個人資料。','Submit this decision? Approving deletion starts removing personal data.','審査結果を送信しますか？削除承認で個人データの削除が始まります。','Valider ? Approuver l’effacement lance la suppression des données.','¿Confirmar? Aprobar la eliminación inicia el borrado de datos.','Подтвердить решение? Одобрение удаления запускает удаление данных.'],
+  noRequests:['目前沒有申請','No requests','申請なし','Aucune demande','No hay solicitudes','Нет заявок'],
+  failed:['操作未完成，請重新載入後再試。','Operation failed. Reload and try again.','処理できませんでした。再読み込みして再試行してください。','Échec. Rechargez puis réessayez.','Error. Recargue e inténtelo de nuevo.','Операция не выполнена. Обновите страницу и повторите.'],
+} as const;
+export type AccountKey = keyof typeof words;
+export function accountText(lang:InterfaceLanguage,key:AccountKey):string {
+  const index=['zh','en','ja','fr','es','ru'].indexOf(lang);
+  return words[key][index<0?1:index];
+}

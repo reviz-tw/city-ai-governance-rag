@@ -106,8 +106,37 @@ def record(
                 )
                 db.commit()
         except Exception as exc:
-            logger.warning(json.dumps({"event": "security_audit_persist_warning", "error": type(exc).__name__}))
+            logger.warning(json.dumps({"severity": "ERROR", "event": "security_audit_persist_warning", "error": type(exc).__name__}))
+    if action in {'auth.login.failed', 'auth.access.denied', 'auth.token.rejected'}:
+        observe_auth_failure()
     return payload
+
+
+def observe_auth_failure():
+    """Shared atomic window across instances; emits once per window, no IP lockout."""
+    from app.core.config import settings
+    from sqlalchemy import delete
+    now = time.time()
+    window = settings.AUTH_FAILURE_WINDOW_SECONDS
+    start = int(now // window) * window
+    try:
+        dialect = store.engine().dialect.name
+        if dialect == 'postgresql':
+            from sqlalchemy.dialects.postgresql import insert
+        else:
+            from sqlalchemy.dialects.sqlite import insert
+        with store.session() as db:
+            stmt = insert(store.AuthFailureWindow).values(id=str(start), count=1, expires_at=start + window)
+            count = db.scalar(stmt.on_conflict_do_update(index_elements=['id'],
+                set_={'count': store.AuthFailureWindow.count + 1}).returning(store.AuthFailureWindow.count))
+            db.execute(delete(store.AuthFailureWindow).where(store.AuthFailureWindow.expires_at <= now))
+            db.commit()
+        if count == settings.AUTH_FAILURE_ALERT_THRESHOLD:
+            event = record('auth.failure_spike', actor='system:auth-monitor', status='alert',
+                details={'count': count, 'window_seconds': window, 'window_start': start})
+            logger.warning(json.dumps({**event, 'severity': 'WARNING'}, ensure_ascii=False))
+    except Exception as exc:
+        logger.warning(json.dumps({'severity': 'ERROR', 'event': 'auth_monitor_failure', 'error': type(exc).__name__}))
 
 
 def list_logs(limit: int = 100, action: str | None = None) -> list[dict]:

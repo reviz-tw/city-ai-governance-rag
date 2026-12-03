@@ -78,6 +78,8 @@ app.add_middleware(
 # 掛載 REST API
 app.include_router(api_router)
 app.include_router(auth_router)
+from app.services.membership import router as membership_router
+app.include_router(membership_router)
 from app.services.accounts import router as accounts_router
 app.include_router(accounts_router)
 from app.services.conversations import router as conversations_router
@@ -195,6 +197,8 @@ app.add_middleware(MCPRoutingMiddleware, mcp_app=mcp_unified_app)
 app.add_middleware(AuthenticationMiddleware)
 from app.services.rag_timing import RagTimingMiddleware
 app.add_middleware(RagTimingMiddleware)
+from app.services.security_headers import SecurityHeadersMiddleware
+app.add_middleware(SecurityHeadersMiddleware)
 app.mount("/mcp", mcp_unified_app)
 logger.info("MCP 整合端點已成功掛載於 /mcp (支援 Streamable HTTP 及 SSE)")
 
@@ -315,4 +319,7 @@ def cleanup(request: Request):
     accounts.disable_idle_accounts()
     from app.services import chunks
     chunks.cleanup_pending()
-    return {'status': 'cleaned'}
+    from app.services import membership
+    membership.resume_deletions()
+    from app.services import retention
+    return {'status': 'cleaned', 'retention': retention.cleanup()}

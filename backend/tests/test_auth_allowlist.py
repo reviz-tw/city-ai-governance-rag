@@ -24,6 +24,8 @@ def test_google_and_existing_sessions_honor_current_allowlist(monkeypatch):
     with pytest.raises(HTTPException) as error:
         auth.authenticate(request)
     assert error.value.status_code == 403
+    from app.services.membership import admit_identity, POLICY
+    admit_identity({'sub':'sub','email':'allowed@example.test'}, POLICY['terms_version'], POLICY['privacy_version'])
     assert auth.allowed_user(auth.User('sub', 'ALLOWED@example.test')).id == 'sub'
 
 
