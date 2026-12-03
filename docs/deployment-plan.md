@@ -1,5 +1,7 @@
 # Dev 持久化部署與驗收
 
+2026-12-03 交付更新：會員申請須管理員核准，新增版本同意、個資處理與稽核封存。沿用 GitHub trigger → Cloud Build → candidate 驗證 → 流量切換；本機改動尚不表示已部署。新流程見 [會員說明](account-lifecycle.md)，交接與環境驗證程序見 [維運手冊](handover-operations.md)。下列日期紀錄保留供追溯，不代表本次重新確認的雲端現況。
+
 Cloud Run `city-rag-backend-dev` 已切至持久化新版；後續變更仍先以 candidate 驗收。新程式需要共用 PostgreSQL、受控 GCS 儲存與 Cloud Tasks；不可以把 Cloud Run 的暫存 SQLite 當成持久化資料庫。
 
 ## 已核准建立的資源

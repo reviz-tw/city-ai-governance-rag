@@ -1,5 +1,7 @@
 # Google 登入設定
 
+2026-12-03 程式更新：新增明確同意、開放申請與管理員審核、個人資料申請及憑證撤銷，詳見 [會員流程](account-lifecycle.md)。以下標註 9 月日期的 Google Console 設定為當時紀錄；本次仍須核對 OAuth 目標對象及真實登入，不能視為一般帳號已在雲端開放。
+
 2026-09-16 已在 `tdf-ocf` 建立 **城市 AI 治理研究** 品牌與 **City AI Governance Web** 網頁應用程式用戶端。
 
 公開 Client ID：`59297909591-86jaj8lhabibrl9gvs04ime6p2sbmtvm.apps.googleusercontent.com`
@@ -25,9 +27,9 @@
 
 本站登入資格與權限改由「工具 → 帳號管理」維護，儲存於資料庫 `workspace_accounts`。管理員可新增 Google 電子郵件帳號、切換讀者／編輯者／管理員、停用、重新啟用及刪除登入資格。每次 cookie、Google bearer 或 MCP 請求都重新檢查目前啟用狀態與角色。刪除帳號保留既有文件，但不再允許登入；保護最後一位有效管理員及管理員自己的權限。
 
-首次初始化將 `LOGIN_ALLOWED_EMAILS`、`ADMIN_EMAILS`、`EDITOR_EMAILS` 匯入一次，以管理員優先、編輯者其次決定角色。完成後環境變數不再決定登入或權限，重啟也不重新加入已刪除的帳號。空白資料庫須先設定至少一位 `ADMIN_EMAILS` 再初始化；未知帳號一律拒絕。Google OAuth 仍負責驗證身分；Google Console 的目標對象與額外 Drive 授權限制是另外一層設定，本站帳號管理不修改 Google Console。
+首次初始化將 `LOGIN_ALLOWED_EMAILS`、`ADMIN_EMAILS`、`EDITOR_EMAILS` 匯入一次，以管理員優先、編輯者其次決定角色。完成後環境變數不再決定登入或權限，重啟也不重新加入已刪除的帳號。空白資料庫須先設定至少一位 `ADMIN_EMAILS` 再初始化。未知帳號符合申請規則並明確同意條款後建立停用 reader，須管理員核准；待審不取得存取權。Google OAuth 仍負責驗證身分；Google Console 的目標對象與額外 Drive 授權限制是另外一層設定，本站帳號管理不修改 Google Console。
 
-初次登入只使用基本身分與電子郵件，不要求 Drive 權限。原始文件及使用者明確選定的有限對話內容會傳送至專案設定的 Gemini global endpoint；本站對話會依使用者身分永久儲存在資料庫，可於歷史對話中還原或刪除；摘要依據的原始訊息與每版摘要也會保留。
+初次登入只使用基本身分與電子郵件，不要求 Drive 權限。原始文件及使用者明確選定的有限對話內容會傳送至專案設定的 Gemini global endpoint；本站對話會依使用者身分持久儲存在資料庫，可於歷史對話中還原或刪除；摘要依據的原始訊息與每版摘要也會保留。
 
 ## 選用：另存 Google Slides
 
