@@ -1,4 +1,4 @@
-"""Shared, versioned chunk translations. No model work runs in a web request."""
+"""Shared, versioned translations with leased, bounded on-demand Gemini work."""
 import hashlib
 import json
 import re
@@ -8,6 +8,7 @@ from collections import Counter
 
 from fastapi import HTTPException
 from sqlalchemy import select, update, and_, func
+from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.services import documents, store
 from app.services.languages import normalize_language
@@ -23,15 +24,21 @@ def source_hash(chunk, language):
     return digest([language, chunk['content']])
 
 
+def rules_version():
+    # Keep existing verified caches, but never serve unchecked output in strict mode.
+    suffix = '' if settings.TRANSLATION_VERIFICATION_ENABLED else ':verification-off'
+    return settings.TRANSLATION_RULES_VERSION + suffix
+
+
 def identifier(doc, pub, chunk, language):
     return digest([doc.id, pub.version, chunk['id'], source_hash(chunk, doc.language), language,
-                   settings.TRANSLATION_MODEL, settings.TRANSLATION_MODEL_REVISION, settings.TRANSLATION_RULES_VERSION])
+                   settings.TRANSLATION_MODEL, settings.TRANSLATION_MODEL_REVISION, rules_version()])
 
 
 def engine_filter():
     return (T.model == settings.TRANSLATION_MODEL,
             T.model_revision == settings.TRANSLATION_MODEL_REVISION,
-            T.rules_version == settings.TRANSLATION_RULES_VERSION)
+            T.rules_version == rules_version())
 
 
 def ocr_required(doc, chunk):
@@ -65,7 +72,7 @@ def ensure(db, doc, pub, languages=None, selected=None, priority=0):
                     source_hash=source_hash(chunk, doc.language), source_language=doc.language,
                     language=language, model=settings.TRANSLATION_MODEL,
                     model_revision=settings.TRANSLATION_MODEL_REVISION,
-                    rules_version=settings.TRANSLATION_RULES_VERSION, priority=priority)
+                    rules_version=rules_version(), priority=priority)
             cached = reusable.get((row.source_hash, language))
             if language == doc.language:
                 row.status, row.text = 'completed', chunk['content']
@@ -100,7 +107,8 @@ def selection(doc, pub, chunk_ids, block_ids, version, original_hash):
     return selected
 
 
-def read(document_id, language, *, version=None, chunk_ids=None, block_ids=None, original_hash=None, enqueue=False):
+def read(document_id, language, *, version=None, chunk_ids=None, block_ids=None, original_hash=None,
+         enqueue=False, retry_failed=False):
     language = normalize_language(language)
     authorized = documents.get(document_id)
     with store.session() as db:
@@ -115,20 +123,46 @@ def read(document_id, language, *, version=None, chunk_ids=None, block_ids=None,
         if enqueue:
             ensure(db, doc, pub, [language], selected, priority=10)
             db.flush()
+        requested_ids = [identifier(doc, pub, chunk, language) for chunk in selected]
+        if retry_failed and enqueue and settings.TRANSLATION_RUNTIME == 'gemini':
+            # Explicit reader action, never GET/reopen/poll. Only the authorized
+            # selection is reset; actual attempts still consume the hourly quota.
+            db.execute(update(T).where(T.id.in_(requested_ids), T.status == 'failed').values(
+                status='queued', attempts=0, error=None, retry_at=0,
+                lease_token=None, lease_until=0, updated_at=time.time()))
         rows = {r.id:r for r in db.scalars(select(T).where(T.document_id == doc.id, T.version == pub.version,
                                                        T.language == language, *engine_filter()))}
         items = []
         for chunk in selected:
             row = rows.get(identifier(doc, pub, chunk, language))
+            expired = row and row.status == 'running' and row.lease_until <= time.time()
             items.append(dict(chunk_id=chunk['id'], original=chunk['content'], refs=chunk['refs'],
-                              status=row.status if row else 'missing', text=row.text if row and row.status=='completed' else None,
-                              error=row.error if row else None, attempts=row.attempts if row else 0))
+                              # GET remains read-only, but advertises expired work
+                              # as eligible for a POST to reclaim its dead lease.
+                              status='queued' if expired else row.status if row else 'missing',
+                              text=row.text if row and row.status=='completed' else None,
+                              error='worker_interrupted' if expired else row.error if row else None,
+                              attempts=row.attempts if row else 0))
         result = dict(document_id=doc.id, version=pub.version, source_language=doc.language, language=language,
-                      model=settings.TRANSLATION_MODEL, rules_version=settings.TRANSLATION_RULES_VERSION,
+                      model=settings.TRANSLATION_MODEL, runtime=settings.TRANSLATION_RUNTIME,
+                      rules_version=rules_version(), verification_enabled=settings.TRANSLATION_VERIFICATION_ENABLED,
                       chunks=items, complete=all(i['status']=='completed' for i in items))
         if enqueue:
             db.commit()
-        return result
+    if enqueue and settings.TRANSLATION_RUNTIME == 'gemini' and not result['complete']:
+        from app.services.gemini_translation import GeminiTranslator
+        from app.translation_worker import process_one, ModelUnavailable
+        try:
+            # One chunk per POST, never the unrelated backfill queue. Release the
+            # document lock before the network call; a row lease deduplicates readers.
+            process_one(GeminiTranslator(), document_id, language,
+                        translation_ids=requested_ids, requester_id=require_user().id)
+        except ModelUnavailable:
+            pass  # The persisted retry/failure state is returned to the reader.
+        # Recheck access/version after inference, including revocation during a call.
+        return read(document_id, language, version=result['version'], chunk_ids=chunk_ids,
+                    block_ids=block_ids, original_hash=original_hash)
+    return result
 
 
 def backfill(document_id=None):
@@ -180,11 +214,13 @@ def retry_failed(document_id=None, language=None):
         return result.rowcount
 
 
-def claim(document_id=None, language=None):
+def claim(document_id=None, language=None, *, translation_ids=None, requester_id=None):
     now = time.time()
     with store.session() as db:
         # Recover a dead worker. A stale completion cannot overwrite a new lease.
         scope = scope_filter(document_id, language)
+        if translation_ids is not None:
+            scope.append(T.id.in_(translation_ids))
         db.execute(update(T).where(T.status=='running', T.lease_until<now, *scope).values(
             status='queued', lease_token=None, error='worker_interrupted', updated_at=now))
         db.execute(update(T).where(T.status=='queued', T.attempts>=settings.TRANSLATION_MAX_ATTEMPTS,
@@ -195,6 +231,20 @@ def claim(document_id=None, language=None):
         if row is None:
             db.commit()
             return None
+        if requester_id is not None:
+            rate_key = f'translation:{requester_id}:{int(now//3600)}'
+            try:
+                with db.begin_nested():
+                    db.add(store.RateLimit(key=rate_key, count=0, expires_at=now+7200))
+                    db.flush()
+            except IntegrityError:
+                pass
+            reserved = db.execute(update(store.RateLimit).where(
+                store.RateLimit.key == rate_key,
+                store.RateLimit.count < settings.TRANSLATION_REQUESTS_PER_USER_HOUR
+            ).values(count=store.RateLimit.count+1))
+            if reserved.rowcount != 1:
+                raise HTTPException(429, 'Hourly translation limit reached')
         token = uuid.uuid4().hex
         changed = db.execute(update(T).where(T.id==row.id, T.status=='queued', T.attempts==row.attempts).values(
             status='running', attempts=row.attempts+1, lease_token=token,
@@ -206,7 +256,7 @@ def claim(document_id=None, language=None):
         db.refresh(row)
         pub = db.get(store.Publication, f'{row.document_id}:{row.version}')
         chunk = next((c for c in pub.chunks if c['id']==row.chunk_id), None) if pub else None
-        if not chunk or source_hash(chunk, row.source_language)!=row.source_hash:
+        if not chunk or pub.status != 'published' or source_hash(chunk, row.source_language)!=row.source_hash:
             row.status, row.error, row.lease_token = 'failed', 'source_changed', None
             db.commit()
             return None
@@ -245,6 +295,8 @@ from app.services.translation_numbers import LINKS, numeric_values
 def validate_translation(original, translated, source_language='en', target_language='en'):
     if not translated or not translated.strip():
         raise TranslationError('empty_output')
+    if not settings.TRANSLATION_VERIFICATION_ENABLED:
+        return translated.strip()
     links = lambda text: Counter(v.rstrip('.,;。；،') for v in LINKS.findall(text))
     if links(original) != links(translated):
         raise TranslationError('links_mismatch')

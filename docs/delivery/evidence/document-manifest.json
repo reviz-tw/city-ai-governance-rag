@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-03",
+  "timezone": "Asia/Taipei",
+  "version": "1.1",
+  "pdf_pages": 31,
+  "validation": "已檢查頁面影像與必要章節；Word 與 PDF 由同一 Markdown 產出。",
+  "deployment_commit": "16a0185f687cd71ddc862a41f47e6d0268a3248b",
+  "deployment_build": "92529ca6-d519-441a-bdcc-d5b509519cb5",
+  "alert_delivery": "收件人已確認測試告警 email 送達",
+  "files": {
+    "交付系統需求規格書_v1.1.md": "fca6c2d901eebba3b1a1aa9431a14e0c6eb3131cf89341cc5a11fc6c19cf0450",
+    "全球城市人工智慧治理研究系統_交付系統需求規格書_v1.1.docx": "ba99d46bc3cc4c69e92ccb2d3b5e4ae40b725476b4d9db139f58cd782af99778",
+    "全球城市人工智慧治理研究系統_交付系統需求規格書_v1.1.pdf": "d87f0f94a7c4522d0f0b62927363f02cba9d89fdfbaf583ccdb846617e4a98d8"
+  }
+}

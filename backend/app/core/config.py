@@ -56,11 +56,14 @@ class Settings(BaseSettings):
     ARTIFACT_TTL_HOURS: int = 24
     JOBS_PER_USER_HOUR: int = 10
     JOB_MAX_INPUT_CHARS: int = 100000
-    # Translation is persistent and consumed by a separate local worker, never Gemini.
+    # Local workers remain available; Gemini handles requested chunks synchronously.
     TRANSLATION_MODEL: str = 'google/translategemma-4b-it'
-    TRANSLATION_RUNTIME: Literal['transformers', 'ollama'] = 'transformers'
+    TRANSLATION_RUNTIME: Literal['transformers', 'ollama', 'gemini'] = 'transformers'
+    TRANSLATION_REQUESTS_PER_USER_HOUR: int = Field(120, ge=1)
+    TRANSLATION_GEMINI_TIMEOUT_MS: int = Field(60000, ge=1000, le=120000)
     TRANSLATION_MODEL_REVISION: str = 'main'
     TRANSLATION_RULES_VERSION: str = 'chunk-translation-v1'
+    TRANSLATION_VERIFICATION_ENABLED: bool = False
     TRANSLATION_LANGUAGES: list[str] = ['zh-TW', 'en', 'ja', 'fr', 'es', 'ru']
     TRANSLATION_MAX_ATTEMPTS: int = Field(3, ge=1, le=10)
     TRANSLATION_LEASE_SECONDS: int = Field(300, ge=60)

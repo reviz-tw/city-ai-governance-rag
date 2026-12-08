@@ -1,4 +1,72 @@
-# Persistent local chunk translations
+# Persistent chunk translations
+
+## Current on-demand Gemini mode (2026-12-08)
+
+The application deployment in `infra/env.dev.yaml` now selects `gemini` with
+`gemini-3.7-flash`, using the existing Vertex AI project, authentication and region.
+There is no GPU job to start for reader requests. Deploy the backend and frontend
+together through the normal `infra/cloudbuild.yaml` pipeline; the separate GPU
+image/build is not needed. These are code/configuration changes, not a record of
+a verified production deployment.
+
+- The reader first GETs the selected chunks to display their originals and any
+  saved translations, then POSTs to translate missing/queued chunks. Each POST
+  processes at most one selected chunk and returns current per-chunk states.
+  Repeated requests continue multi-chunk selections; they never drain unrelated
+  pretranslation work. MCP calls use the same path and must repeat requests until
+  `complete` or a terminal per-chunk status.
+- A committed row lease deduplicates concurrent readers. The model call runs
+  outside the document transaction. Crashed requests are recoverable after lease
+  expiry; stale completions cannot overwrite a new lease. Results are persisted
+  independently of the browser, and permissions/version are rechecked before
+  returning the result.
+- The Gemini adapter sends one structured request per chunk (up to 24,000 source
+  characters). It preserves URLs, whitespace, line/table boundaries in code and
+  always validates segment IDs and nonempty text. Truncated or malformed output
+  is never returned as a successful translation.
+- `TRANSLATION_VERIFICATION_ENABLED` defaults to `false` (also explicitly set in
+  `infra/env.dev.yaml`). Numeric, URL and table-layout comparisons are skipped,
+  including Gemini's per-segment newline/tab check. Set it to `true` and redeploy
+  to restore those comparisons. This applies to both Gemini and local workers;
+  empty output, malformed/missing segments, truncation and API errors remain
+  failures in either mode. Prompt instructions to preserve the source are unchanged.
+- Verification mode participates in cache identity: unchecked results use the
+  `:verification-off` rules suffix. Enabling verification never reuses unchecked
+  results as verified; disabling it does not inherit prior strict-mode failures.
+  Existing rows are retained. A mode switch may therefore require a fresh
+  translation on demand. Mechanical verification does not establish semantic accuracy.
+- Gemini uses a 60-second call deadline and no hidden SDK retries. At most three
+  persisted attempts are allowed, with backoff. Exhausted failures are explicit;
+  reopening/refreshing does not reset them. The reader's explicit Retry button
+  resets only failed chunks in the current selection; each new attempt still
+  consumes the hourly quota. Operator resets remain available via
+  `--retry-failed --queue-only` after the underlying issue is corrected.
+- A per-user hourly cap of 120 actual attempts limits API usage. Cache hits,
+  read-only GETs and observations of an active lease do not consume this quota.
+  A single call requests at most 8,192 output tokens. No full-corpus Gemini worker
+  is enabled; the worker CLI rejects Gemini inference mode.
+- Transport failures are retried up to three times in the reader, preserving
+  already displayed passages. Switching source/language or closing the reader
+  cancels pending client requests and ignores late responses. A client request
+  timeout does not erase a server-side completed translation.
+- Gemini has a separate model/revision/rules cache identity. Existing
+  TranslateGemma rows remain stored, but are not relabeled as Gemini output.
+  `vertex-global-v1` identifies our provider configuration, not immutable Google
+  model weights. Bump the cache revision/rules when changing that contract.
+
+Verification: `backend/tests/test_gemini_translation.py` exercises on-demand
+completion, cache reuse, concurrent lease observation, permission revocation,
+rate limiting, bounded retries, layout preservation and rejected model output.
+`web/tests/translation-polling.test.cjs` exercises network recovery, version
+pinning, cancellation and terminal states. Tests mock model calls; deployment
+and a real Vertex translation still require separate verification.
+
+## Previous local-worker mode and historical trials
+
+The remaining sections document the previous TranslateGemma setup. Their
+manual-worker, GPU and no-Gemini statements apply only to `ollama`/`transformers`
+mode, not the current Gemini deployment configuration. Do not run the old GPU
+deployment commands with the new Gemini environment file.
 
 Published chunks are translated into `zh-TW`, `en`, `ja`, `fr`, `es`, and `ru` by a
 separate local worker. Same-language output uses the original text. Additional

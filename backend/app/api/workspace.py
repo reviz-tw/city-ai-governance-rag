@@ -102,6 +102,7 @@ def create_artifact(body: ArtifactRequest):
 
 class TranslationRequest(BaseModel):
     language: str
+    retry_failed: bool = False
     version: int | None = Field(None, ge=1)
     original_hash: str | None = Field(None, max_length=64)
     chunk_ids: list[str] = Field(default_factory=list, max_length=50)

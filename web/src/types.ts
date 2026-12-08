@@ -14,6 +14,7 @@ export interface Citation {
 }
 
 export interface ChunkTranslationResult {
+  runtime?:'gemini'|'ollama'|'transformers';
   document_id: string;
   version: number;
   source_language: string;

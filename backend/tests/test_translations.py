@@ -11,6 +11,12 @@ from app.services.local_translation import split_to_budget, LocalTranslator
 from app.translation_worker import process_one, ModelUnavailable
 
 
+@pytest.fixture(autouse=True)
+def strict_verification(monkeypatch):
+    # These regression cases exercise the explicitly enabled verification path.
+    monkeypatch.setattr(settings, 'TRANSLATION_VERIFICATION_ENABLED', True)
+
+
 def publish(source, version=1, contents=None):
     with store.session() as db:
         doc=db.get(store.Document,source['id'])

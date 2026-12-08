@@ -8,6 +8,7 @@ const reasons:Record<string,PanelKey>={
   table_structure_mismatch:'translationStructure',empty_output:'translationEmpty',
   output_truncated:'translationTruncated',input_too_large:'translationTruncated',
   model_unavailable:'translationModelUnavailable',worker_interrupted:'translationInterrupted',
+  invalid_output:'translationInvalid',model_repetition:'translationInvalid',
   source_changed:'stale',ocr_required:'ocrBlocked',
 };
 

@@ -97,7 +97,7 @@
     "infra/configure_legacy_catalog.py": "ca7e74a6a3c60e1da12e58ca26a9dbdf6785001a353e137916c10ce97879a504",
     "infra/create_cloud_sql.sh": "8ebf58e0a73672b755e312a0bade52da2cadd0b9acf0b3fe9ad45133062a461a",
     "infra/deploy_translation.py": "2920f4a15810c47db39bc6776e98458f76995da4ea81e89e41ed5712ffa7cb4f",
-    "infra/env.dev.yaml": "585dbc786fa6e061e6ce1114d26a97063d67cb3f680e05fd0ba3b069e631baaa",
+    "infra/env.dev.yaml": "d7c578a31ea8f708e7676ce6d15587206ef4c40447723ca4808e815bda8a002b",
     "infra/inspect_translation_db.py": "f7b326b73e51c79930ce5b97e1b955fb75aaf011b69fb4cc527d403b87c8b066",
     "infra/org_policy_allow_all.yaml": "cbcb9d9cfeabaf4d7ddf7e374cffc07cbdec2ff22945285864ed4afba15346da",
     "infra/security-alert-policy.json": "0fb3a00051c6e19ee5596b0030ed698acbd0b9a5c1593e6b3e890c15310d2fcf",
@@ -150,5 +150,7 @@
     "web/tests/contracts.test.cjs": "8016a27e46082428d60734ad5f0d300936aa42f7fccd06396ca6232d94d38b42",
     "web/tests/google-slides.test.cjs": "03e2f22a65e867c0ef9f85072f54ccbd1c6e19f1c0f99b96631996f441965aac",
     "web/tests/localization.test.cjs": "33105f668d8eb421fd7bafb8cb97531a56413429c0222fd772a942349bfb4c28"
-  }
+  },
+  "deployment_config_commit": "16a0185f687cd71ddc862a41f47e6d0268a3248b",
+  "test_scope_note": "完整 356/44 測試對應 724974d；其後程式未變更，16a0185 加入封存環境設定，infra/tests 另重跑 2 項通過。"
 }

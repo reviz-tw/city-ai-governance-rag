@@ -76,14 +76,17 @@ def generation_config(system_instruction: str, schema=None):
     return types.GenerateContentConfig(**config)
 
 
-def generate(contents: str, system: str, schema=None, *, cleaner=False, max_output_tokens=None, thinking_level=None):
+def generate(contents: str, system: str, schema=None, *, cleaner=False, max_output_tokens=None, thinking_level=None,
+             model=None, timeout_ms=None):
     config=generation_config(system, schema)
     if max_output_tokens is not None:config.max_output_tokens=max_output_tokens
     if thinking_level is not None:
         config.thinking_config = types.ThinkingConfig(thinking_level=thinking_level)
+    if timeout_ms is not None:
+        config.http_options = types.HttpOptions(timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1))
     with client() as api:
         response = api.models.generate_content(
-            model=settings.GEMINI_CLEANER_MODEL if cleaner else settings.GEMINI_CHAT_MODEL,
+            model=model or (settings.GEMINI_CLEANER_MODEL if cleaner else settings.GEMINI_CHAT_MODEL),
             contents=contents, config=config)
         observe_response(response)
         if not response.text:

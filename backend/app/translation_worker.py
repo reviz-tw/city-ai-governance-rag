@@ -30,8 +30,9 @@ def batch_halted(execution, halt=False):
         return bool(batch and batch.halted)
 
 
-def process_one(translator, document_id=None, language=None, diagnostic_budget=None):
-    claimed = translations.claim(document_id, language)
+def process_one(translator, document_id=None, language=None, diagnostic_budget=None, *,
+                translation_ids=None, requester_id=None):
+    claimed = translations.claim(document_id, language, translation_ids=translation_ids, requester_id=requester_id)
     if not claimed:
         return False
     row, chunk = claimed
@@ -56,7 +57,7 @@ def process_one(translator, document_id=None, language=None, diagnostic_budget=N
     except Exception as exc:
         code = str(exc) if isinstance(exc, translations.TranslationError) else 'model_unavailable'
         if code not in {'empty_output','numbers_mismatch','links_mismatch','table_structure_mismatch',
-                        'input_too_large','output_truncated','model_repetition'}:
+                        'input_too_large','output_truncated','model_repetition','invalid_output'}:
             code = 'model_unavailable'
         if not lost.is_set():
             translations.finish(row,error=code)
@@ -99,6 +100,8 @@ def main():
     parser.add_argument('--cloud-db', action='store_true', help='Use existing gcloud credentials and Cloud SQL proxy at localhost:54329')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
+    if settings.TRANSLATION_RUNTIME == 'gemini' and not (args.status or args.queue_only):
+        parser.error('Gemini translation is on demand through the authenticated API; batch inference is disabled')
     if args.cloud_db:
         from scripts.cloud_database import connect
         connect()
