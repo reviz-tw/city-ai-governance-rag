@@ -214,6 +214,22 @@ def retry_failed(document_id=None, language=None):
         return result.rowcount
 
 
+def reserve_translation(db, requester_id, now):
+    rate_key = f'translation:{requester_id}:{int(now//3600)}'
+    try:
+        with db.begin_nested():
+            db.add(store.RateLimit(key=rate_key, count=0, expires_at=now+7200))
+            db.flush()
+    except IntegrityError:
+        pass
+    reserved = db.execute(update(store.RateLimit).where(
+        store.RateLimit.key == rate_key,
+        store.RateLimit.count < settings.TRANSLATION_REQUESTS_PER_USER_HOUR
+    ).values(count=store.RateLimit.count+1))
+    if reserved.rowcount != 1:
+        raise HTTPException(429, 'Hourly translation limit reached')
+
+
 def claim(document_id=None, language=None, *, translation_ids=None, requester_id=None):
     now = time.time()
     with store.session() as db:
@@ -232,19 +248,7 @@ def claim(document_id=None, language=None, *, translation_ids=None, requester_id
             db.commit()
             return None
         if requester_id is not None:
-            rate_key = f'translation:{requester_id}:{int(now//3600)}'
-            try:
-                with db.begin_nested():
-                    db.add(store.RateLimit(key=rate_key, count=0, expires_at=now+7200))
-                    db.flush()
-            except IntegrityError:
-                pass
-            reserved = db.execute(update(store.RateLimit).where(
-                store.RateLimit.key == rate_key,
-                store.RateLimit.count < settings.TRANSLATION_REQUESTS_PER_USER_HOUR
-            ).values(count=store.RateLimit.count+1))
-            if reserved.rowcount != 1:
-                raise HTTPException(429, 'Hourly translation limit reached')
+            reserve_translation(db, requester_id, now)
         token = uuid.uuid4().hex
         changed = db.execute(update(T).where(T.id==row.id, T.status=='queued', T.attempts==row.attempts).values(
             status='running', attempts=row.attempts+1, lease_token=token,

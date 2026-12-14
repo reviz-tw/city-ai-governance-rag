@@ -164,6 +164,7 @@ export const PANEL_COPY = {
   translationUnpublished:['此文件尚未發布切片版本，暫時只能閱讀原文。','This document has no published chunks yet. The original remains available.','公開済みチャンクがありません。原文を閲覧できます。','Aucun segment publié pour ce document. L’original reste disponible.','Este documento aún no tiene segmentos publicados. El original sigue disponible.','У документа ещё нет опубликованных фрагментов. Оригинал доступен.'],
   translationLegacy:['請重新開啟來源閱讀器，查看持久保存的切片譯文。','Reopen the source reader to view saved chunk translations.','原文ビューアーを開き直して保存済みの翻訳をご覧ください。','Rouvrez la source pour consulter les traductions enregistrées.','Vuelva a abrir el lector para ver las traducciones guardadas.','Откройте источник заново для просмотра сохранённых переводов.'],
   translationPartial:['部分段落仍在翻譯中。','Some passages are still being translated.','一部の段落は翻訳中です。','Certains passages sont encore en cours de traduction.','Algunos pasajes aún se están traduciendo.','Некоторые фрагменты ещё переводятся.'],
+  savedExcerpt:['對話中保存的引用摘錄','Citation excerpt saved in this conversation','会話に保存された引用抜粋','Extrait cité enregistré dans cette conversation','Fragmento citado guardado en esta conversación','Цитата, сохранённая в этом диалоге'],
   original:['原文','Original','原文','Original','Original','Оригинал'],
   chartPreview:['圖表預覽','Chart preview','図表プレビュー','Aperçu du graphique','Vista previa del gráfico','Предпросмотр диаграммы'],
   cancelTask:['取消任務','Cancel task','タスクをキャンセル','Annuler la tâche','Cancelar tarea','Отменить задачу'],

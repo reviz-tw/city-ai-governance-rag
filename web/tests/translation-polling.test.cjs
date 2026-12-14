@@ -118,3 +118,18 @@ test('A hung request is aborted and then retried within the bounded retry budget
   assert.equal(run.values.at(-1).complete,true);
   assert.equal(run.timers.size,0);
 });
+
+test('Browser timers receive no foreign receiver when opening and closing a citation',async()=>{
+  function timer() {
+    'use strict';
+    assert.equal(this,undefined);
+    return 1;
+  }
+  const values=[];
+  const stop=watchTranslations('/translations',{language:'ja'},v=>values.push(v),()=>{},{
+    request:async()=>result('completed'),schedule:timer,cancel:timer,
+  });
+  await tick();
+  assert.equal(values.length,1);
+  stop();
+});

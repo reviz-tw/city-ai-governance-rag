@@ -1,5 +1,6 @@
 """Private durable conversations and auditable context snapshots."""
 import json
+import re
 import time
 import uuid
 from fastapi import APIRouter, HTTPException
@@ -22,6 +23,36 @@ def owned(db, session_id, owner):
 
 def turns(db, session_id):
     return list(db.scalars(select(store.ChatTurn).where(store.ChatTurn.session_id == session_id).order_by(store.ChatTurn.sequence)))
+
+
+_CITATION_GROUP = re.compile(r'\[(?:citation[_:]\s*)?\d+(?:\s*,\s*(?:citation[_:]\s*)?\d+)*\]', re.I)
+
+
+def current_references(db, saved_turns):
+    """Resolve library IDs once per conversation, retaining the historical citation numbers."""
+    document_ids = {source['document_id'] for turn in saved_turns for source in turn.sources
+                    if source.get('document_id')}
+    missing = document_ids - set(db.scalars(select(store.Document.id).where(
+        store.Document.id.in_(document_ids)))) if document_ids else set()
+    views = {}
+    for turn in saved_turns:
+        kept, removed = [], set()
+        for position, source in enumerate(turn.sources, 1):
+            if source.get('document_id') in missing:
+                removed.add(source.get('citation_id', position))
+            else:
+                kept.append(source)
+
+        def strip_removed(match):
+            ids = [int(value) for value in re.findall(r'\d+', match.group())]
+            if removed.isdisjoint(ids):
+                return match.group()
+            remaining = [str(value) for value in ids if value not in removed]
+            return '[' + ', '.join(remaining) + ']' if remaining else ''
+
+        answer = _CITATION_GROUP.sub(strip_removed, turn.answer) if removed else turn.answer
+        views[turn.id] = (answer, kept)
+    return views
 
 
 def summaries(db, session_id):
@@ -59,16 +90,57 @@ def read_session(session_id: str):
         saved = owned(db,session_id,user.id)
         messages=[]
         saved_turns=turns(db,session_id)
+        references = current_references(db, saved_turns)
         for t in saved_turns:
+            answer, sources = references[t.id]
             timestamp=time.strftime('%H:%M',time.localtime(t.created_at))
             status='interrupted' if t.status=='running' and saved.busy_until<=time.time() else t.status
             messages.extend([dict(id=t.id+'-user',role='user',content=t.question,timestamp=timestamp),
-                dict(id=t.id,role='assistant',content=t.answer,citations=t.sources,timestamp=timestamp,
+                dict(id=t.id,role='assistant',content=answer,citations=sources,timestamp=timestamp,
                      response_language=t.response_language,status=status,
                      **({'error':'回答未完成，可重新提問。'} if status!='completed' else {}))])
         return dict(id=saved.id,title=saved.title,messages=messages,summaries=[dict(
             id=s.id,text=s.text,through_sequence=s.through_sequence,source_turn_ids=s.source_turn_ids,
-            method=s.method,created_at=s.created_at,source_turns=[dict(id=t.id,sequence=t.sequence,question=t.question,answer=t.answer) for t in saved_turns if t.id in s.source_turn_ids]) for s in summaries(db,session_id)])
+            method=s.method,created_at=s.created_at,source_turns=[dict(id=t.id,sequence=t.sequence,question=t.question,answer=references[t.id][0]) for t in saved_turns if t.id in s.source_turn_ids]) for s in summaries(db,session_id)])
+
+
+class ExcerptTranslation(BaseModel):
+    language: str = Field(min_length=1, max_length=20)
+
+
+@router.post('/{session_id}/turns/{turn_id}/citations/{citation_id}/translation')
+def translate_saved_excerpt(session_id: str, turn_id: str, citation_id: int, body: ExcerptTranslation):
+    from app.services import translations
+    from app.services.languages import detect, normalize_language
+    from app.services.gemini_translation import GeminiTranslator
+    user = require_user()
+    with store.session() as db:
+        owned(db, session_id, user.id)
+        turn = db.get(store.ChatTurn, turn_id)
+        if not turn or turn.session_id != session_id:
+            raise HTTPException(404, 'Saved citation not found')
+        citation = next((item for item in turn.sources if item.get('citation_id') == citation_id), None)
+        if not citation or not citation.get('snippet'):
+            raise HTTPException(404, 'Saved citation not found')
+        if citation.get('document_id'):
+            from app.services import documents
+            documents.get(citation['document_id'], user)
+        excerpt = citation['snippet']
+        try:
+            source = normalize_language(citation.get('language') or detect(excerpt))
+            target = normalize_language(body.language)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if source == target:
+            return {'text': excerpt}
+        if settings.TRANSLATION_RUNTIME != 'gemini':
+            raise HTTPException(503, 'Saved excerpt translation requires the Gemini runtime')
+        translations.reserve_translation(db, user.id, time.time())
+        db.commit()
+    try:
+        return {'text': GeminiTranslator().translate(excerpt, source, target)}
+    except translations.TranslationError:
+        raise HTTPException(422, 'Saved excerpt translation failed validation') from None
 
 
 class Rename(BaseModel):
@@ -110,11 +182,13 @@ def begin(session_id, question):
         history=[]
         snapshots=summaries(db,session_id)
         latest=snapshots[-1] if snapshots else None
-        for t in previous:
-            if t.status!='completed' or latest and t.sequence<=latest.through_sequence: continue
+        recent = [t for t in previous if t.status == 'completed' and (not latest or t.sequence > latest.through_sequence)]
+        references = current_references(db, recent)
+        for t in recent:
+            answer, sources = references[t.id]
             history.extend([HistoryMessage(id=t.id+'-user',role='user',content=t.question[:12000]),
-                HistoryMessage(id=t.id,role='assistant',content=t.answer[:12000],
-                    source_ids=[s.get('document_id','') for s in t.sources][:20],response_language=t.response_language)])
+                HistoryMessage(id=t.id,role='assistant',content=answer[:12000],
+                    source_ids=[s.get('document_id','') for s in sources][:20],response_language=t.response_language)])
         turn=store.ChatTurn(id=uuid.uuid4().hex,session_id=session_id,sequence=len(previous)+1,question=question)
         db.add(turn)
         if not previous: saved.title=question[:160]
@@ -162,9 +236,11 @@ def stream(session_id, turn_id, upstream):
             payload=json.loads(frame.removeprefix('data: ').strip())
             if payload['type']=='chunk': answer+=payload['text']
             elif payload['type']=='sources':
+                payload['turn_id'] = turn_id
+                frame = 'data: ' + json.dumps(payload, ensure_ascii=False) + '\n\n'
                 sources=payload['sources'];language=payload.get('response_language');city=payload.get('context_city')
             elif payload['type']=='done': status=payload.get('status','completed')
-            if time.time()-checkpoint>=2 and payload['type']!='done':
+            if payload['type']=='sources' or (time.time()-checkpoint>=2 and payload['type']!='done'):
                 checkpoint_started=time.monotonic()
                 with store.session() as db:
                     db.execute(update(store.ChatSession).where(store.ChatSession.id==session_id).values(busy_until=time.time()+600))

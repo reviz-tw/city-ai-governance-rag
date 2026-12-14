@@ -6,7 +6,7 @@ import type {ChunkTranslationResult} from '../types';
 export function watchTranslations(
   path:string, body:Record<string, any>,
   onResult:(result:ChunkTranslationResult)=>void, onError:(error:unknown)=>void,
-  dependencies = {request:api, schedule:setTimeout, cancel:clearTimeout},
+  {request, schedule:setTimer, cancel} = {request:api, schedule:setTimeout, cancel:clearTimeout},
 ) {
   let active=true, failures=0;
   let timer:ReturnType<typeof setTimeout>;
@@ -19,16 +19,16 @@ export function watchTranslations(
   (body.block_ids||[]).forEach((id:string)=>query.append('block_ids',id));
   const requestBody={...body};
   const schedule=(write:boolean, delay:number)=>{
-    timer=dependencies.schedule(()=>void load(write),delay);
+    timer=setTimer(()=>void load(write),delay);
   };
   const load=async(write:boolean)=>{
     controller=new AbortController();
-    timeout=dependencies.schedule(()=>controller.abort(),150000);
+    timeout=setTimer(()=>controller.abort(),150000);
     const options=write?jsonRequest(requestBody):{};
     // Never replay an explicit reset after an uncertain network outcome.
     if(write)requestBody.retry_failed=false;
     try {
-      const value:ChunkTranslationResult=await dependencies.request(
+      const value:ChunkTranslationResult=await request(
         write?path:`${path}?${query}`, {...options,signal:controller.signal});
       if(!active)return;
       failures=0;
@@ -45,9 +45,9 @@ export function watchTranslations(
       const transient=!(error instanceof ApiError)||error.status===408||error.status===429||error.status>=500;
       if(transient&&failures++<3)schedule(write,Math.min(2000*2**failures,30000));
     } finally {
-      dependencies.cancel(timeout);
+      cancel(timeout);
     }
   };
   void load(false);
-  return()=>{active=false;dependencies.cancel(timer);dependencies.cancel(timeout);controller?.abort();};
+  return()=>{active=false;cancel(timer);cancel(timeout);controller?.abort();};
 }

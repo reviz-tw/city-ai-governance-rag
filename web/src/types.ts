@@ -32,6 +32,7 @@ export interface ChunkTranslationResult {
 }
 
 export interface ChatMessage {
+  turn_id?: string;
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;

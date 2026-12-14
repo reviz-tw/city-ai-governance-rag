@@ -1,6 +1,7 @@
 import hashlib
 import html
 import io
+import logging
 import re
 import uuid
 from pathlib import Path
@@ -24,6 +25,8 @@ def get(document_id: str, user: User | None = None, *, edit=False):
     with store.session() as db:
         doc = db.get(store.Document, document_id)
         if doc is None or not can_read(doc, user):
+            logging.getLogger(__name__).info('document_lookup_failed id=%r reason=%s',
+                                          document_id[:100], 'missing' if doc is None else 'not_readable')
             raise HTTPException(404, 'Document not found')
         if edit and (not user.editor or not (user.admin or doc.owner == user.id)):
             raise HTTPException(403, 'Document editing not permitted')

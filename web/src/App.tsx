@@ -41,7 +41,7 @@ export default function App() {
     }
   },[loading]);
   const [panel, setPanel] = useState('');
-  const [source, setSource] = useState<Citation|null>(null);
+  const [source, setSource] = useState<{citation:Citation;turnId:string}|null>(null);
   const [artifact, setArtifact] = useState<{kind:string;message:ChatMessage}|null>(null);
   const t = STRINGS[lang];
   const [authError, setAuthError] = useState<PanelKey|null>(null);
@@ -66,6 +66,15 @@ export default function App() {
     return ()=>{active=false;};
   },[user?.email]);
   useEffect(()=>{if(user&&sessionsReady){if(sessionId)localStorage.setItem(`conversation:${user.email}`,sessionId);else localStorage.removeItem(`conversation:${user.email}`);}},[user?.email,sessionId,sessionsReady]);
+  const reloadMissingCitation = useCallback(async()=>{
+    if(!sessionId || !source || loading)return;
+    const saved=await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
+    const turn=saved.messages.find((m:ChatMessage)=>m.id===source.turnId);
+    if(!turn || turn.citations?.some((c:Citation)=>c.citation_id===source.citation.citation_id))return;
+    setMessages(previous=>previous.map(m=>(m.turn_id || m.id)===turn.id
+      ? {...m,content:turn.content,citations:turn.citations} : m));
+    setSource(current=>current===source ? null : current);
+  },[sessionId,source,loading]);
   const restore=async(id:string)=>{
     setRestoring(true);setAuthError(null);
     try{const value=await api(`/api/sessions/${id}`);setSessionId(id);setMessages(value.messages);setSource(null);setArtifact(null);}
@@ -97,7 +106,7 @@ export default function App() {
           update({stage:event.stage, sourceCount:event.source_count});
         } else if (event.type === 'sources') {
           sourcesAt = performance.now() - started;
-          update({citations:event.sources, response_language:event.response_language, answer_detail:event.answer_detail, pendingSourceCount:event.pending_source_count});
+          update({turn_id:event.turn_id,citations:event.sources, response_language:event.response_language, answer_detail:event.answer_detail, pendingSourceCount:event.pending_source_count});
         } else if (event.type === 'chunk') {
           if(event.phase === 'detailed') {
             detailedReadyAt ??= performance.now() - started;
@@ -125,14 +134,14 @@ export default function App() {
     {authError && <p className="app-alert" role="alert">{panelText(lang,authError)}</p>}
     {!adminMode && <ConversationHistory current={sessionId} busy={loading||restoring||!sessionsReady} revision={sessionRevision} onSelect={restore} onNew={clear}/>}
     <div className="research-workspace">
-      {!adminMode && <ChatView t={t} lang={lang} messages={messages} loading={loading||restoring||!sessionsReady} onSendMessage={send} onClearHistory={clear} onOpenSource={setSource} onArtifact={(kind,message)=>setArtifact({kind,message})}/>}
+      {!adminMode && <ChatView t={t} lang={lang} messages={messages} loading={loading||restoring||!sessionsReady} onSendMessage={send} onClearHistory={clear} onOpenSource={(citation,turnId)=>setSource({citation,turnId})} onArtifact={(kind,message)=>setArtifact({kind,message})}/>}
       {artifact && <ArtifactPanel kind={artifact.kind} message={artifact.message} onClose={()=>setArtifact(null)} key={`${artifact.kind}-${artifact.message.id}`}/>}
       {adminMode && <Library admin={user.admin} standalone editor={user.editor} onSessionExpired={()=>setReauthenticating(true)} onDraftDirtyChange={setHasUnsavedDraft} onClose={()=>location.assign('/')}/>}
       {panel === 'accounts' && user.admin && <AccountManagement email={user.email} onClose={()=>setPanel('')}/>}
       {panel === 'profile' && <AccountProfile onClose={()=>setPanel('')}/>}
       {panel === 'tasks' && <TaskHistory onClose={()=>setPanel('')}/>}
       {panel === 'mcp' && <MCPAccess onClose={()=>setPanel('')}/>}
-      {source && <SourceReader citation={source} onClose={()=>setSource(null)} key={JSON.stringify([lang,source.document_id,source.citation_id,source.chunk_id,source.block_ids,source.version])}/>}
+      {source && sessionId && <SourceReader onMissing={reloadMissingCitation} citation={source.citation} sessionId={sessionId} turnId={source.turnId} onClose={()=>setSource(null)} key={JSON.stringify([lang,sessionId,source.turnId,source.citation.citation_id])}/>}
     </div>
     {reauthenticating && <div className="session-reauth-overlay" role="dialog" aria-modal="true" aria-label={panelText(lang,'expired')}>
       <p role="status">{panelText(lang,'reauthDraft')}</p>

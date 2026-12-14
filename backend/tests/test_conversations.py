@@ -11,17 +11,17 @@ def summary_model(monkeypatch):
     monkeypatch.setattr(c.gemini,'generate',lambda payload,*args:json.dumps({'text':'摘要：'+json.loads(payload)['turns'][0]['question']}))
 
 
-def complete(sid,question='保留來源與研究限制'):
+def complete(sid,question='保留來源與研究限制',document_id='source'):
     tid,context=c.begin(sid,question)
-    frames=iter([event({'type':'sources','sources':[{'document_id':'source','version':2}],'response_language':'zh-TW','context_city':'台北'}),
+    frames=iter([event({'type':'sources','sources':[{'document_id':document_id,'version':2}],'response_language':'zh-TW','context_city':'台北'}),
                  event({'type':'chunk','text':'有引用的回答 [1]'}),event({'type':'done','status':'completed'})])
     list(c.stream(sid,tid,frames))
     return tid,context
 
 
-def test_roundtrip_restore_and_private_ownership():
+def test_roundtrip_restore_and_private_ownership(source):
     sid=c.create_session()['id']
-    tid,_=complete(sid)
+    tid,_=complete(sid,document_id=source['id'])
     saved=c.read_session(sid)
     assert saved['messages'][0]['content']=='保留來源與研究限制'
     assert saved['messages'][1]['content']=='有引用的回答 [1]'
@@ -150,3 +150,56 @@ def test_default_conversation_title_can_be_localized_without_translating_user_co
     complete(sid, '新對話')
     assert c.list_sessions()[0]['title'] == '新對話'
     assert c.list_sessions()[0]['default_title'] is False
+
+
+def test_translate_saved_excerpt_of_existing_source(monkeypatch,source):
+    from app.services.gemini_translation import GeminiTranslator
+    from unittest.mock import Mock
+    monkeypatch.setattr(c.settings, 'TRANSLATION_RUNTIME', 'gemini')
+    monkeypatch.setattr(c.settings, 'TRANSLATION_REQUESTS_PER_USER_HOUR', 1)
+    translate = Mock(return_value='Chatico 提供市政服務。')
+    monkeypatch.setattr(GeminiTranslator, 'translate', translate)
+    sid = c.create_session()['id']
+    tid, _ = c.begin(sid, 'What does Chatico do?')
+    excerpt = 'Chatico provides city services.'
+    citation = dict(citation_id=1, document_id=source['id'], snippet=excerpt, language='en')
+    frames = c.stream(sid, tid, iter([event({'type':'sources', 'sources':[citation]}),
+                                      event({'type':'done'})]))
+    assert json.loads(next(frames).removeprefix('data: '))['turn_id'] == tid
+    request = c.ExcerptTranslation(language='zh-TW')
+    assert c.translate_saved_excerpt(sid, tid, 1, request)['text'] == translate.return_value
+    translate.assert_called_once_with(excerpt, 'en', 'zh-TW')
+    list(frames)
+    restored = c.read_session(sid)['messages'][-1]
+    assert c.translate_saved_excerpt(sid, restored['id'], 1, c.ExcerptTranslation(language='en'))['text'] == excerpt
+    with pytest.raises(HTTPException) as limited:
+        c.translate_saved_excerpt(sid, tid, 1, request)
+    assert limited.value.status_code == 429
+    token = auth.current_user.set(auth.User('admin', 'admin@example.test'))
+    try:
+        own = c.create_session()['id']
+        for session in (own, sid):
+            with pytest.raises(HTTPException) as denied:
+                c.translate_saved_excerpt(session, tid, 1, request)
+            assert denied.value.status_code == 404
+    finally:
+        auth.current_user.reset(token)
+
+
+def test_missing_references_removed_from_history_and_followup(source):
+    sid = c.create_session()['id']
+    tid, _ = c.begin(sid, 'Chatico?')
+    kept = {'citation_id':2, 'document_id':source['id']}
+    external = {'citation_id':3, 'link':'https://example.test/source'}
+    lost = {'citation_id':1, 'document_id':'deleted-copy', 'snippet':'Saved excerpt'}
+    answer = 'A[1]. B[citation_1, citation:2][3]. Year [2026].'
+    c.finish(sid, tid, answer, [lost, kept, external], 'en', None, 'completed')
+    restored = c.read_session(sid)['messages'][-1]
+    assert restored['content'] == 'A. B[2][3]. Year [2026].'
+    assert restored['citations'] == [kept, external]
+    _, context = c.begin(sid, 'Follow up')
+    assert context.history[-1].content == restored['content']
+    assert 'deleted-copy' not in context.history[-1].source_ids
+    with pytest.raises(HTTPException) as missing:
+        c.translate_saved_excerpt(sid, tid, 1, c.ExcerptTranslation(language='en'))
+    assert missing.value.status_code == 404
