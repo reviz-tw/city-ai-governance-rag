@@ -44,14 +44,17 @@ def admit_identity(info, terms, privacy):
             if not rule or not rule.enabled or not (rule.allow_all or email in rule.emails or email.rsplit('@', 1)[-1] in rule.domains):
                 audit.record('auth.access.denied', actor=email, status='denied')
                 raise HTTPException(403, 'This account is not enabled for this workspace')
-        if terms != POLICY['terms_version'] or privacy != POLICY['privacy_version']:
-            raise HTTPException(428, 'Current terms and privacy consent required')
         profile = db.get(store.AccountProfile, email)
         if profile and profile.subject != subject:
             raise HTTPException(403, 'Google identity does not match the registered account')
         other = db.scalar(select(store.AccountProfile).where(store.AccountProfile.subject == subject))
         if other and other.email != email:
             raise HTTPException(403, 'Google identity does not match the registered account')
+        if not terms and not privacy:
+            if not current_consent(profile):
+                return {'access_status': 'consent_required', 'email': email, 'policy': policies()}
+        elif terms != POLICY['terms_version'] or privacy != POLICY['privacy_version']:
+            raise HTTPException(428, 'Current terms and privacy consent required')
         is_new = account is None
         if is_new:
             account = store.WorkspaceAccount(email=email, role='reader', active=False, created_at=now,

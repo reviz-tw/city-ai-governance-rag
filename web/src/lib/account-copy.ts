@@ -8,7 +8,7 @@ const words = {
   privacy:['個人資料告知','Privacy notice','プライバシー通知','Avis de confidentialité','Aviso de privacidad','Уведомление о конфиденциальности'],
   agreeTerms:['我已閱讀並同意使用條款','I have read and agree to the terms','利用規約を読み、同意します','J’ai lu et j’accepte les conditions','He leído y acepto las condiciones','Я прочитал(-а) и принимаю условия'],
   agreePrivacy:['我已閱讀並同意個人資料告知','I have read and agree to the privacy notice','プライバシー通知を読み、同意します','J’ai lu et j’accepte l’avis de confidentialité','He leído y acepto el aviso de privacidad','Я прочитал(-а) и принимаю уведомление о конфиденциальности'],
-  consentFirst:['請先閱讀並勾選兩項同意，再以 Google 登入或申請帳號。','Read and accept both notices before Google sign-in or registration.','Google ログイン・申請の前に両方を確認し同意してください。','Acceptez les deux avis avant la connexion ou la demande de compte.','Acepte ambos avisos antes de iniciar sesión o solicitar una cuenta.','Примите оба документа перед входом или подачей заявки.'],
+  acceptContinue:['同意並繼續','Agree and continue','同意して続行','Accepter et continuer','Aceptar y continuar','Принять и продолжить'],
   awaiting:['帳號尚未啟用；註冊申請須經管理員核准。','Access is not enabled. Registration requires administrator approval.','利用は未承認です。管理者の承認が必要です。','Accès non activé. L’inscription exige une approbation.','Acceso no activado. Se requiere aprobación del administrador.','Доступ не активирован. Требуется одобрение администратора.'],
   requests:['帳號申請','Account requests','アカウント申請','Demandes de compte','Solicitudes de cuenta','Заявки по учётным записям'],
   register:['註冊申請','Registration','登録申請','Inscription','Registro','Регистрация'],

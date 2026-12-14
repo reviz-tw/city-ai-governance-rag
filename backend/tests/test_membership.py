@@ -55,6 +55,44 @@ def test_registration_requires_consent_and_admin_approval(client):
     assert len(client.get('/api/account').json()['consents'])==1
 
 
+def test_identity_first_consent_persists_across_logins_and_policy_updates(client, monkeypatch):
+    open_registration(client)
+    identity = {'credential':'new'}
+    def identify():
+        return client.post('/api/auth/login', headers=HEADERS, json=identity)
+
+    first = identify()
+    assert first.status_code == 202
+    assert first.json()['access_status'] == 'consent_required'
+    assert first.json()['email'] == 'new@example.test'
+    assert first.json()['policy']['terms_version'] == CONSENT['terms_version']
+    assert client.get('/api/library').status_code == 401
+    with store.session() as db:
+        assert db.get(store.AccountProfile, 'new@example.test') is None
+        assert db.get(store.WorkspaceAccount, 'new@example.test') is None
+    assert login(client, 'new', privacy_version='').status_code == 428
+    registration = login(client, 'new').json()
+    assert registration['access_status'] == 'pending'
+    login(client)
+    review = client.post(f"/api/accounts/requests/{registration['request']['id']}/review",
+                         headers=HEADERS, json={'decision':'approve','note':'Approved'})
+    assert review.status_code == 200
+    assert identify().status_code == 200
+    client.post('/api/auth/logout', headers=HEADERS)
+    assert identify().status_code == 200
+    assert len(client.get('/api/account').json()['consents']) == 1
+
+    monkeypatch.setitem(m.POLICY, 'privacy_version', 'next')
+    assert client.get('/api/account').status_code == 428
+    assert identify().json()['access_status'] == 'consent_required'
+    assert not client.cookies.get('governance_session')
+    assert login(client, 'new').status_code == 428
+    assert login(client, 'new', privacy_version='next').status_code == 200
+    assert identify().status_code == 200
+    records = client.get('/api/account').json()['consents']
+    assert len(records) == 2 and records[0]['privacy_version'] == 'next'
+
+
 def test_registration_rejection_does_not_auto_register_again(client):
     open_registration(client)
     req=login(client,'new').json()['request']['id']

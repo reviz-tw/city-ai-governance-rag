@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {api, jsonRequest} from '../lib/api';
+import {api, ApiError, jsonRequest} from '../lib/api';
 import {loadGoogleIdentity} from '../lib/google-identity';
 import {useLocale} from '../lib/locale';
 import {InterfaceLanguage, INTERFACE_LANGUAGES, normalizeInterfaceLanguage} from '../lib/languages';
@@ -12,17 +12,50 @@ export function Login({onLogin, onLangChange}: {onLogin: (user: any) => void; on
   const root = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<unknown>(null);
   const [notConfigured, setNotConfigured] = useState(false);
-  const [policy,setPolicy]=useState<any>(null);
+  type ConsentStep = {
+    credential:string; email:string;
+    policy:{terms_version:string;privacy_version:string;zh:{terms:string[];privacy:string[]};en:{terms:string[];privacy:string[]}};
+  };
+  const [consent,setConsent]=useState<ConsentStep|null>(null);
+  const [submitting,setSubmitting]=useState(false);
+  const policy=consent?.policy;
   const [terms,setTerms]=useState(false);
   const [privacy,setPrivacy]=useState(false);
   const [admission,setAdmission]=useState<any>(null);
   const c=(key:Parameters<typeof accountText>[1])=>accountText(lang,key);
-  useEffect(()=>{let active=true;api('/api/auth/policies').then(value=>{if(active)setPolicy(value);}).catch(e=>{if(active)setError(e);});return()=>{active=false;};},[]);
+  function handleIdentity(result:any, credential:string) {
+    setError(null);
+    setTerms(false);
+    setPrivacy(false);
+    if(result.access_status==='consent_required'){
+      setAdmission(null);
+      setConsent({credential,email:result.email,policy:result.policy});
+      return;
+    }
+    setConsent(null);
+    acceptLoginResult(result,onLogin,setAdmission);
+  }
+  async function confirmConsent() {
+    if(!consent || !terms || !privacy || submitting)return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result=await api('/api/auth/login',jsonRequest({credential:consent.credential,
+        terms_version:consent.policy.terms_version,privacy_version:consent.policy.privacy_version}));
+      handleIdentity(result,consent.credential);
+    } catch(e) {
+      if(e instanceof ApiError && (e.status===401 || e.status===428)){
+        setConsent(null);
+        setTerms(false);
+        setPrivacy(false);
+      }
+      setError(e);
+    } finally {setSubmitting(false);}
+  }
   useEffect(() => {
     root.current?.replaceChildren();
-    if(!policy||!terms||!privacy)return;
+    if(consent)return;
     let active = true;
-    setError(null);
     setNotConfigured(false);
     const initialize = async () => {
       try {
@@ -33,8 +66,8 @@ export function Login({onLogin, onLangChange}: {onLogin: (user: any) => void; on
         window.google.accounts.id.initialize({client_id:config.client_id, callback: async ({credential}: {credential:string}) => {
           if (!active) return;
           try {
-            const user=await api('/api/auth/login', jsonRequest({credential,terms_version:policy.terms_version,privacy_version:policy.privacy_version}));
-            if(active)acceptLoginResult(user,onLogin,setAdmission);
+            const user=await api('/api/auth/login', jsonRequest({credential}));
+            if(active)handleIdentity(user,credential);
           } catch (e: any) {if(active)setError(e);}
         }});
         root.current?.replaceChildren();
@@ -43,20 +76,23 @@ export function Login({onLogin, onLangChange}: {onLogin: (user: any) => void; on
     };
     void initialize();
     return () => {active = false;};
-  }, [onLogin,lang,policy,terms,privacy]);
+  }, [onLogin,lang,consent]);
   return <main className="login-page"><div className="login-card">
     {onLangChange && <select className="input interface-language" aria-label={researchCopy(lang).languageLabel} value={lang} onChange={e=>onLangChange(normalizeInterfaceLanguage(e.target.value))}>{Object.entries(INTERFACE_LANGUAGES).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select>}
     <p className="eyebrow">{STRINGS[lang].brandSub}</p>
     <h1>{STRINGS[lang].brand}</h1>
-    <p className="login-description">{t('loginDescription')}</p>
+    <p className="login-description">{consent ? consent.email : t('loginDescription')}</p>
     {policy&&<div className="account-policies">
       {(['terms','privacy'] as const).map(kind=><details key={kind}><summary>{c(kind)} · {policy[`${kind}_version`]}</summary>{policy.zh[kind].map((p:string,i:number)=><p lang="zh-TW" key={`zh-${i}`}>{p}</p>)}{lang!=='zh'&&policy.en[kind].map((p:string,i:number)=><p lang="en" key={`en-${i}`}>{p}</p>)}</details>)}
       <label><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>{c('agreeTerms')}</label>
       <label><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/>{c('agreePrivacy')}</label>
-      {(!terms||!privacy)&&<p>{c('consentFirst')}</p>}
+      <div className="review-actions">
+        <button className="btn btn-primary" disabled={!terms||!privacy||submitting} onClick={confirmConsent}>{c('acceptContinue')}</button>
+        <button className="btn btn-secondary" disabled={submitting} onClick={()=>{setConsent(null);setError(null);}}>{t('cancel')}</button>
+      </div>
     </div>}
     {admission&&<div role="status"><p>{c('awaiting')}</p>{admission.request&&<><p>{c(admission.request.kind)} · {c(admission.request.status)}</p><p>{admission.request.review_note}</p></>}</div>}
-    <div className="google-signin" ref={root}/>
+    {!consent&&<div className="google-signin" ref={root}/>}
     {notConfigured && <p role="alert">{t('loginNotConfigured')}</p>}
     {error != null && <p role="alert">{errorText(error)}</p>}
     <p className="login-note">{t('loginNote')}</p>

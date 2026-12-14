@@ -20,6 +20,6 @@ test('Only a complete authenticated response opens the application',()=>{
 });
 test('All supported interfaces explain mandatory approval and account requests',()=>{
  for(const lang of ['zh','en','ja','fr','es','ru'])
-  for(const key of ['allowAll','awaiting','register','profile','requests','deactivate','delete_personal_data','consentFirst'])
+  for(const key of ['allowAll','awaiting','register','profile','requests','deactivate','delete_personal_data','acceptContinue'])
    assert.ok(accountText(lang,key)?.trim(),`${lang}/${key}`);
 });
