@@ -47,16 +47,14 @@ def require_editor() -> User:
 
 
 def allowed_user(user: User, generation: int | None = None) -> User:
-    from app.services.accounts import role_for
-    role = role_for(user.email)
-    if role is None:
-        from app.services import audit
-        audit.record('auth.access.denied', actor=user.email, target=user.email, status='denied')
-        raise HTTPException(403, 'This account is not enabled for this workspace')
-    from app.services import membership, store
+    from app.services import accounts, audit, membership, store
     with store.session() as db:
-        profile = db.get(store.AccountProfile, user.email.lower())
-        account = db.get(store.WorkspaceAccount, user.email.lower())
+        account = accounts.active_account(db, user.email)
+        if account is None:
+            audit.record('auth.access.denied', actor=user.email, target=user.email, status='denied')
+            raise HTTPException(403, 'This account is not enabled for this workspace')
+        role = account.role
+        profile = db.get(store.AccountProfile, account.email)
         if not membership.current_consent(profile, account):
             raise HTTPException(428, 'Current terms and privacy consent required')
         if profile.subject != user.id:

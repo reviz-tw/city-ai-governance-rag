@@ -4,9 +4,14 @@ from app.pipelines import vertex_search
 
 
 def test_permissions_resolved_once_per_request_and_refreshed_after_disable(monkeypatch):
-    calls=[];original=accounts.role_for
-    def role(email):calls.append(email);return original(email)
-    monkeypatch.setattr(accounts,'role_for',role)
+    calls = []
+    original = accounts.active_account
+
+    def active_account(db, email):
+        calls.append(email)
+        return original(db, email)
+
+    monkeypatch.setattr(accounts, 'active_account', active_account)
     user=auth.allowed_user(auth.User('admin','admin@example.test'))
     for _ in range(100):assert user.admin and user.editor
     assert calls==['admin@example.test']

@@ -96,33 +96,37 @@ def touch_login(email: str):
             db.commit()
 
 
-def role_for(email):
+def active_account(db, email):
     now = time.time()
     norm = email.strip().lower()
+    account = db.get(store.WorkspaceAccount, norm)
+    if not account or not account.active:
+        return None
+    if _is_idle(account, now) and _can_disable_account(db, account):
+        last_seen = account.last_active_at if account.last_active_at is not None else account.created_at
+        account.active = False
+        account.updated_at = now
+        account.updated_by = 'system:idle-policy'
+        from app.services.membership import revoke_access
+        revoke_access(db, account.email)
+        db.commit()
+        audit.record(
+            'account.idle_disabled',
+            actor='system:idle-policy',
+            target=account.email,
+            details={'role': account.role, 'last_active_at': last_seen, 'max_idle_days': settings.ACCOUNT_MAX_IDLE_DAYS},
+        )
+        return None
+    if account.last_active_at is None or (now - account.last_active_at) >= 300:
+        account.last_active_at = now
+        db.commit()
+    return account
+
+
+def role_for(email):
     with store.session() as db:
-        account = db.get(store.WorkspaceAccount, norm)
-        if not account or not account.active:
-            return None
-        if _is_idle(account, now) and _can_disable_account(db, account):
-            last_seen = account.last_active_at if account.last_active_at is not None else account.created_at
-            account.active = False
-            account.updated_at = now
-            account.updated_by = 'system:idle-policy'
-            from app.services.membership import revoke_access
-            revoke_access(db, account.email)
-            db.commit()
-            audit.record(
-                'account.idle_disabled',
-                actor='system:idle-policy',
-                target=account.email,
-                details={'role': account.role, 'last_active_at': last_seen, 'max_idle_days': settings.ACCOUNT_MAX_IDLE_DAYS},
-            )
-            return None
-        role = account.role
-        if account.last_active_at is None or (now - account.last_active_at) >= 300:
-            account.last_active_at = now
-            db.commit()
-        return role
+        account = active_account(db, email)
+        return account.role if account else None
 
 
 def require_admin():
