@@ -22,8 +22,12 @@ def policies():
     return {**POLICY, 'policy_hash': POLICY_HASH}
 
 
-def current_consent(profile):
-    return profile and profile.terms_version == POLICY['terms_version'] and profile.privacy_version == POLICY['privacy_version']
+def current_consent(profile, account):
+    return bool(
+        account and profile and profile.consent_at and profile.consent_at >= account.created_at
+        and profile.terms_version == POLICY['terms_version']
+        and profile.privacy_version == POLICY['privacy_version']
+    )
 
 
 def admit_identity(info, terms, privacy):
@@ -50,8 +54,9 @@ def admit_identity(info, terms, privacy):
         other = db.scalar(select(store.AccountProfile).where(store.AccountProfile.subject == subject))
         if other and other.email != email:
             raise HTTPException(403, 'Google identity does not match the registered account')
+        has_consent = current_consent(profile, account)
         if not terms and not privacy:
-            if not current_consent(profile):
+            if not has_consent:
                 return {'access_status': 'consent_required', 'email': email, 'policy': policies()}
         elif terms != POLICY['terms_version'] or privacy != POLICY['privacy_version']:
             raise HTTPException(428, 'Current terms and privacy consent required')
@@ -66,7 +71,7 @@ def admit_identity(info, terms, privacy):
         if not profile:
             profile = store.AccountProfile(email=email, subject=subject, display_name='')
             db.add(profile)
-        if not current_consent(profile):
+        if not has_consent:
             db.add(store.AccountConsent(id=uuid.uuid4().hex, subject=subject, terms_version=terms,
                 privacy_version=privacy, policy_hash=POLICY_HASH, accepted_at=now))
             profile.terms_version, profile.privacy_version, profile.consent_at = terms, privacy, now

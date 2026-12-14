@@ -56,7 +56,8 @@ def allowed_user(user: User, generation: int | None = None) -> User:
     from app.services import membership, store
     with store.session() as db:
         profile = db.get(store.AccountProfile, user.email.lower())
-        if not membership.current_consent(profile):
+        account = db.get(store.WorkspaceAccount, user.email.lower())
+        if not membership.current_consent(profile, account):
             raise HTTPException(428, 'Current terms and privacy consent required')
         if profile.subject != user.id:
             raise HTTPException(403, 'Google identity does not match the registered account')

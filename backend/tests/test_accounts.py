@@ -91,6 +91,14 @@ def test_api_cookie_revocation_and_role_change(monkeypatch):
         assert admin.post('/api/accounts', json={'email':'editor@example.test'}, headers=headers).status_code == 201
         assert 'editor@example.test' in listed_emails()
         assert editor.get('/api/library').status_code == 401
+        identify = {'credential': 'editor'}
+        prompt = editor.post('/api/auth/login', json=identify, headers=headers)
+        assert prompt.status_code == 202
+        assert prompt.json()['access_status'] == 'consent_required'
+        assert editor.get('/api/library').status_code == 401
+        assert editor.post('/api/auth/login', json={**identify, **CONSENT}, headers=headers).status_code == 200
+        assert len(editor.get('/api/account').json()['consents']) == 2
+        assert editor.post('/api/auth/login', json=identify, headers=headers).status_code == 200
         logs_res = admin.get('/api/accounts/audit-logs')
         assert logs_res.status_code == 200
         logs = logs_res.json()
