@@ -388,3 +388,77 @@
 .account-request textarea,.account-admission textarea {display:block; width:100%; min-height:5rem; margin:.5rem 0;}
 .account-management dd {margin:0 0 .8rem; overflow-wrap:anywhere;}
 .account-admission {margin:1rem 0 1.5rem;}
+
+/* Account administration */
+.account-admin {
+  inset: 80px 16px 16px;
+  max-width: 960px;
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 32px);
+  background: var(--color-surface);
+  border-color: var(--color-divider);
+  font: 14px/1.5 var(--font-ui);
+}
+.account-admin .account-heading { flex-wrap: nowrap; gap: 12px; }
+.account-admin h2 { font-size: 24px; }
+.account-admin h3 { font: 600 17px/1.5 var(--font-ui); }
+.account-admin .account-intro { margin-top: 8px; color: var(--color-muted); }
+.account-admin .btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+.account-admin .input { font: inherit; }
+.account-admin label { min-width: 0; font-size: 14px; }
+.account-admin .account-create,
+.account-admin .account-row {
+  display: grid;
+  align-items: end;
+  gap: 12px;
+}
+.account-admin .account-create {
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, .45fr) auto;
+  margin: 24px 0 12px;
+}
+.account-admin .account-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, .45fr) minmax(6rem, auto) minmax(5rem, auto);
+  column-gap: 12px;
+}
+.account-admin .account-row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-color: var(--color-divider);
+}
+.account-identity { min-width: 0; align-self: center; display: grid; gap: 4px; justify-items: start; }
+.account-admin .account-identity strong { min-width: 0; max-width: 100%; }
+.account-status { color: var(--color-muted); font-size: 13px; }
+.account-status.is-active { color: var(--color-success); }
+.account-admin .account-admission {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--color-divider);
+  border-radius: 12px;
+}
+.account-admin .account-request {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-color: var(--color-divider);
+}
+.request-description p { color: var(--color-muted); margin-top: 4px; }
+.request-review { grid-column: 1 / -1; display: grid; gap: 10px; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-admin details { margin-top: 12px; }
+.account-admin summary { padding-block: 6px; font-weight: 600; }
+.account-admin details form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.account-admin details label { display: grid; align-content: start; gap: 6px; margin: 0; }
+.account-admin details .policy-check { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: baseline; gap: 8px; }
+.account-admin .policy-check input { margin: 0; }
+.account-admin textarea.input { padding: 8px 12px; margin: 0; resize: vertical; }
+.account-admin details .btn { grid-column: 1 / -1; justify-self: start; }
+
+@media (max-width: 700px) {
+  .account-admin { inset: 64px 0 0; border-radius: 0; }
+  .account-admin .account-create,
+  .account-admin .account-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-admin .account-create label:first-child { grid-column: 1 / -1; }
+  .account-admin details form { grid-template-columns: minmax(0, 1fr); }
+}
