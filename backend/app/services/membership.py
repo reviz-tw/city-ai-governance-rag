@@ -221,7 +221,7 @@ def review_request(request_id: str, body: ReviewInput):
         account = next((a for a in all_accounts if a.email == row.email), None)
         if body.decision == 'approve':
             if row.kind == 'register':
-                if not account:
+                if not account or account.deleted_at is not None:
                     raise HTTPException(409, 'Account no longer exists')
                 account.active = True; account.role = 'reader'; account.last_active_at = time.time()
                 account.updated_at = time.time(); account.updated_by = actor.email

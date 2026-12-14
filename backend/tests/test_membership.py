@@ -188,3 +188,14 @@ def test_pdf_preview_allows_only_same_origin_framing():
         assert r.headers['x-frame-options']=='SAMEORIGIN'
         assert "frame-ancestors 'self'" in r.headers['content-security-policy']
         assert c.get('/missing').headers['x-frame-options']=='DENY'
+
+
+def test_deleting_pending_registration_prevents_later_approval(client):
+    open_registration(client)
+    request_id = login(client, 'new').json()['request']['id']
+    login(client)
+    assert client.delete('/api/accounts/new%40example.test', headers=HEADERS).is_success
+    review = client.post(f'/api/accounts/requests/{request_id}/review', headers=HEADERS,
+                         json={'decision':'approve', 'note':'Reviewed'})
+    assert review.status_code == 409
+    assert login(client, 'new').json()['request']['status'] == 'cancelled'

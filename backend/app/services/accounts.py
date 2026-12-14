@@ -173,7 +173,10 @@ def serialize(account):
 def list_accounts():
     require_admin()
     with store.session() as db:
-        return [serialize(a) for a in db.scalars(select(store.WorkspaceAccount).order_by(store.WorkspaceAccount.email))]
+        visible = select(store.WorkspaceAccount).where(
+            store.WorkspaceAccount.deleted_at.is_(None)
+        ).order_by(store.WorkspaceAccount.email)
+        return [serialize(a) for a in db.scalars(visible)]
 
 
 @router.get('/audit-logs')
@@ -187,16 +190,20 @@ def create_account(body: AccountInput):
     actor = require_admin()
     now = time.time()
     with store.session() as db:
-        if db.get(store.WorkspaceAccount, body.email):
+        account = db.get(store.WorkspaceAccount, body.email, with_for_update=True)
+        if account is None:
+            account = store.WorkspaceAccount(email=body.email)
+            db.add(account)
+        elif account.deleted_at is None:
             raise HTTPException(409, 'Account already exists')
-        account = store.WorkspaceAccount(
-            **body.model_dump(),
-            created_at=now,
-            last_active_at=now,
-            updated_at=now,
-            updated_by=actor.email,
-        )
-        db.add(account)
+        elif db.scalar(select(store.AccountRequest.id).where(
+            store.AccountRequest.email == body.email, store.AccountRequest.status == 'processing'
+        )):
+            raise HTTPException(409, 'Personal data deletion is still processing')
+        account.role, account.active = body.role, body.active
+        account.created_at = account.last_active_at = account.updated_at = now
+        account.updated_by = actor.email
+        account.deleted_at = None
         db.commit()
         result = serialize(account)
     audit.record(
@@ -218,6 +225,10 @@ def mutate(email, body=None):
         account = next((a for a in accounts if a.email == email), None)
         if not account:
             raise HTTPException(404, 'Account not found')
+        if account.deleted_at is not None:
+            if body is None:
+                return {'deleted': True}
+            raise HTTPException(404, 'Account not found')
         previous_role, previous_active = account.role, account.active
         removing_admin = body is None or not body.active or body.role != 'admin'
         if account.active and account.role == 'admin' and removing_admin:
@@ -229,6 +240,12 @@ def mutate(email, body=None):
             # Retain a disabled admission tombstone so domain registration cannot
             # resurrect an administrator-removed account or orphan its identity.
             account.active = False
+            account.deleted_at = now
+            for request in db.scalars(select(store.AccountRequest).where(
+                store.AccountRequest.email == email, store.AccountRequest.kind == 'register',
+                store.AccountRequest.status == 'pending',
+            )):
+                request.status = 'cancelled'
             account.updated_at = now
             account.updated_by = actor.email
             result = {'deleted': True}

@@ -147,6 +147,7 @@ def _ensure_account_columns():
         return
     existing = {c['name'] for c in inspector.get_columns('workspace_accounts')}
     alterations = [
+        ('deleted_at', 'FLOAT'),
         ('last_active_at', 'FLOAT'),
         ('updated_at', 'FLOAT'),
         ('updated_by', 'VARCHAR(320)'),
@@ -156,7 +157,25 @@ def _ensure_account_columns():
         return
     with eng.begin() as conn:
         for col, col_type in missing:
-            conn.execute(text(f'ALTER TABLE workspace_accounts ADD COLUMN {col} {col_type}'))
+            optional = 'IF NOT EXISTS ' if eng.dialect.name == 'postgresql' else ''
+            conn.execute(text(f'ALTER TABLE workspace_accounts ADD COLUMN {optional}{col} {col_type}'))
+        if 'deleted_at' not in existing:
+            # Previous releases only distinguished deletion from deactivation in the audit log.
+            conn.execute(text('''
+                UPDATE workspace_accounts SET deleted_at = updated_at
+                WHERE active = false AND EXISTS (
+                    SELECT 1 FROM audit_logs
+                    WHERE target = workspace_accounts.email AND action = 'account.deleted'
+                      AND actor = workspace_accounts.updated_by AND status = 'succeeded'
+                      AND audit_logs.created_at >= workspace_accounts.updated_at
+                )
+            '''))
+            conn.execute(text('''
+                UPDATE account_requests SET status = 'cancelled'
+                WHERE kind = 'register' AND status = 'pending' AND email IN (
+                    SELECT email FROM workspace_accounts WHERE deleted_at IS NOT NULL
+                )
+            '''))
 
 
 def put_bytes(key: str, data: bytes, mime: str):
@@ -239,6 +258,7 @@ class WorkspaceAccount(Base):
     role: Mapped[str] = mapped_column(String(20))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+    deleted_at: Mapped[float | None] = mapped_column(Float, nullable=True)
     last_active_at: Mapped[float | None] = mapped_column(Float, nullable=True, default=time.time)
     updated_at: Mapped[float | None] = mapped_column(Float, nullable=True, default=time.time)
     updated_by: Mapped[str | None] = mapped_column(String(320), nullable=True)

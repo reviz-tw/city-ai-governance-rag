@@ -78,8 +78,18 @@ def test_api_cookie_revocation_and_role_change(monkeypatch):
         assert editor.get('/api/auth/me').json()['editor'] is False
         assert admin.patch('/api/accounts/editor@example.test',json={'role':'reader','active':False},headers=headers).status_code==200
         assert editor.get('/api/auth/me').status_code==403
-        assert admin.delete('/api/accounts/editor@example.test',headers=headers).status_code==200
+        def listed_emails():
+            return {row['email'] for row in admin.get('/api/accounts').json()}
+        assert 'editor@example.test' in listed_emails()
+        path = '/api/accounts/editor%40example.test'
+        assert admin.delete(path, headers=headers).status_code == 200
+        assert 'editor@example.test' not in listed_emails()
+        assert admin.delete(path, headers=headers).status_code == 200
+        assert admin.patch(path, json={'role':'editor','active':True}, headers=headers).status_code == 404
         assert editor.post('/api/auth/login',json={**CONSENT, 'credential':'editor'},headers=headers).status_code==202
+        assert editor.get('/api/library').status_code == 401
+        assert admin.post('/api/accounts', json={'email':'editor@example.test'}, headers=headers).status_code == 201
+        assert 'editor@example.test' in listed_emails()
         assert editor.get('/api/library').status_code == 401
         logs_res = admin.get('/api/accounts/audit-logs')
         assert logs_res.status_code == 200
@@ -153,3 +163,17 @@ def test_error_masking_and_mcp_cors_origin_restriction(monkeypatch):
         # Untrusted origin on MCP OPTIONS does not get wildcard or untrusted origin echoed
         opt_bad = client.options('/mcp', headers={'origin': 'https://evil.example.com'})
         assert opt_bad.headers.get('access-control-allow-origin') is None
+
+
+def test_existing_account_deletion_migration():
+    from sqlalchemy import text
+    token = as_admin()
+    try:
+        accounts.delete_account('editor@example.test')
+        accounts.update_account('reader@example.test', accounts.AccountUpdate(role='reader', active=False))
+        with store.engine().begin() as conn:
+            conn.execute(text('ALTER TABLE workspace_accounts DROP COLUMN deleted_at'))
+        store.initialize()
+        assert {a['email'] for a in accounts.list_accounts()} == {'reader@example.test', 'admin@example.test'}
+    finally:
+        auth.current_user.reset(token)
