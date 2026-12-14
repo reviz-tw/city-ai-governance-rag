@@ -96,7 +96,8 @@ def test_preview_failure_still_delivers_normal_full_answer(evidence,monkeypatch,
     assert 'SECRET' not in text
 
 
-def test_combined_answer_restores_as_one_turn_with_the_same_citations(evidence,monkeypatch):
+def test_combined_answer_restores_as_one_turn_with_the_same_citations(evidence,monkeypatch,source):
+    evidence.return_value[0]['metadata']['document_id'] = source['id']
     monkeypatch.setattr(gemini,'stream',lambda *a,**k:iter(['Summary [1].']) if k.get('thinking_level')=='LOW'
         else iter(['Normal detailed answer, ', 'preserving the missing budget [1].']))
     sid=conversations.create_session()['id']
