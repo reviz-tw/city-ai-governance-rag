@@ -485,3 +485,7 @@
 .project-toggle:hover, .project-toggle[aria-expanded=true] { background: var(--color-accent-100); }
 .project-toggle[aria-expanded=true] svg:first-child { transform: rotate(90deg); }
 .project-folder .library-row { margin-inline-start: clamp(10px, 3vw, 40px); }
+.folder-contents { margin-inline-start: clamp(8px, 2vw, 24px); border-inline-start: 1px solid var(--color-accent-200); }
+.folder-contents .project-toggle { padding-block: 11px; }
+.folder-contents .project-toggle strong { font-size: 14px; }
+.folder-contents .library-row { margin-inline-start: clamp(8px, 2vw, 20px); }

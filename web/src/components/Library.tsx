@@ -1,5 +1,5 @@
 import {ChevronRight, Folder, FolderOpen} from 'lucide-react';
-import {groupProjects} from '../lib/library-projects';
+import {libraryTree, type LibraryFolder} from '../lib/library-projects';
 import {DoclingDrafts} from './DoclingDrafts';
 import {WorkspacePanel} from './WorkspacePanel';
 import {ReactNode, useEffect, useRef, useState} from 'react';
@@ -54,7 +54,7 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
   const [indexed, setIndexed] = useState<any>(null);
   const [language,setLanguage] = useState('');
   const [uploadProject,setUploadProject] = useState('');
-  const [moving,setMoving] = useState<{id:string;previous:string;name:string}|null>(null);
+  const [moving,setMoving] = useState<{id:string;folder:string;previous:string;name:string}|null>(null);
   const [folders,setFolders] = useState(new Map<string,boolean>());
   const [city,setCity] = useState('');
   const [chunkSize,setChunkSize] = useState(1500);
@@ -104,7 +104,7 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
   };
   const mutateChunks=(values:any[])=>setDoc({...doc,draft:values.map((value,order)=>({...value,order}))});
   const matches=(title:string)=>title.toLowerCase().includes(filter.toLowerCase());
-  const groups = groupProjects(docs, filter, reviewFilter, t('unassigned'));
+  const {roots,keys,count} = libraryTree(docs, filter, reviewFilter, t('unassigned'),t('otherSources'));
   const projects = [...new Set<string>(docs.map(d=>d.project).filter(Boolean))];
   const expanded = (name:string) => folders.get(name) ?? (!!filter.trim() || reviewFilter !== 'all');
   const moveDocument = () => run(async()=>{
@@ -113,9 +113,44 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
     const {project} = await api('/api/library/'+encodeURIComponent(id)+'/project',
       jsonRequest({previous,project:name.trim()},'PATCH'));
     setDocs(items=>items.map(item=>item.id===id ? {...item,project} : item));
-    setFolders(old=>new Map(old).set(project,true));
     setMoving(null);
   });
+  const renderDocument = (d:any, folder:string) => {
+    const name = d.project || '';
+    return <div key={d.id} className="library-row"><div><strong>{d.title}</strong><div className="project-field">
+              {moving?.id===d.id && moving.folder===folder ? <>
+                <label>{t('project')}<input autoFocus list="library-projects" maxLength={120}
+                  placeholder={t('unassigned')} value={moving.name}
+                  onChange={e=>setMoving({...moving,name:e.target.value})}/></label>
+                <button className="btn btn-primary" onClick={moveDocument}>{t('saveProject')}</button>
+                <button className="btn" onClick={()=>setMoving(null)}>{t('cancel')}</button>
+              </> : <>
+                <span>{t('project')} · {name || t('unassigned')}</span>
+                {d.editable && <button className="btn btn-ghost" onClick={()=>setMoving({id:d.id,folder,previous:name,name})}>{t('changeProject')}</button>}
+              </>}
+            </div>
+            <p>{d.language} · {label(d.index_status)} · <span className={d.my_review?'review-done':'review-pending'}>{t(d.my_review?'reviewDone':'reviewPending')}</span> · {t('publishedVersion',{version:d.published_version})} · {t('draftRevision',{revision:d.draft_revision})}{d.has_structured_tables&&<> · {t('tableSource')}</>}</p><DocumentActivity document={d}/></div><div className="library-actions"><a className="btn btn-secondary" href={`/api/library/${d.id}/original`} target="_blank" rel="noreferrer">{t('openOriginal')}</a>{d.editable&&<button className="btn btn-ghost" onClick={()=>openDocument(d.id)}>{t('editChunks')}</button>}</div></div>;
+  };
+  function renderFolders(nodes:Map<string,LibraryFolder<any>>):ReactNode {
+    const other = t('otherSources');
+    return [...nodes.values()].sort((a,b)=>Number(a.name===other)-Number(b.name===other)
+      || a.name.localeCompare(b.name,'zh-Hant',{numeric:true})).map(({key,name,count,children,items})=>{
+      const open = expanded(key);
+      const Icon = open ? FolderOpen : Folder;
+      return <section className="project-folder" key={key}>
+        <button type="button" className="project-toggle" aria-expanded={open}
+          onClick={()=>setFolders(old=>new Map(old).set(key,!open))}>
+          <ChevronRight size={16} aria-hidden/><Icon size={21} aria-hidden/>
+          <strong>{name}</strong>
+          <span>{t('folderCount',{count})}</span>
+        </button>
+        {open && <div className="folder-contents">
+          {renderFolders(children)}
+          {items.map(d=>renderDocument(d,key))}
+        </div>}
+      </section>;
+    });
+  }
   const historical=legacy.filter(item=>!docs.some(d=>d.legacy_filename===item.filename) && matches(item.filename));
   const pending=doc?.index_status==='pending';
   if(job) return <JobView id={job} onClose={()=>{setJob('');void refresh();if(doc)void run(async()=>loadDoc(await api(`/api/library/${doc.id}`)));}}/>;
@@ -137,38 +172,14 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
     {loading && <p role="status">{t('loading')}</p>}
     {!loading && !docs.length && !legacy.length && !error && !legacyError && <p className="empty-panel">{t('noDocuments')}</p>}
     {!!docs.length && <div className="project-tools">
-      <strong>{t('project')} · {groups.length}</strong>
-      <span>{t('folderCount',{count:groups.reduce((sum,[,items])=>sum+items.length,0)})}</span>
-      <button className="btn btn-ghost" disabled={groups.every(([name])=>expanded(name))}
-        onClick={()=>setFolders(new Map(groups.map(([name])=>[name,true])))}>{t('expandProjects')}</button>
-      <button className="btn btn-ghost" disabled={groups.every(([name])=>!expanded(name))}
-        onClick={()=>setFolders(new Map(groups.map(([name])=>[name,false])))}>{t('collapseProjects')}</button>
+      <strong>{t('sourceFolders')}</strong>
+      <span>{t('folderCount',{count})}</span>
+      <button className="btn btn-ghost" disabled={keys.every(name=>expanded(name))}
+        onClick={()=>setFolders(new Map(keys.map(name=>[name,true])))}>{t('expandProjects')}</button>
+      <button className="btn btn-ghost" disabled={keys.every(name=>!expanded(name))}
+        onClick={()=>setFolders(new Map(keys.map(name=>[name,false])))}>{t('collapseProjects')}</button>
     </div>}
-    {groups.map(([name,items])=>{
-      const open = expanded(name);
-      const Icon = open ? FolderOpen : Folder;
-      return <section className="project-folder" key={name}>
-        <button type="button" className="project-toggle" aria-expanded={open}
-          onClick={()=>setFolders(old=>new Map(old).set(name,!open))}>
-          <ChevronRight size={16} aria-hidden/><Icon size={21} aria-hidden/>
-          <strong>{name || t('unassigned')}</strong>
-          <span>{t('folderCount',{count:items.length})}</span>
-        </button>
-        {open && items.map(d=><div key={d.id} className="library-row"><div><strong>{d.title}</strong><div className="project-field">
-              {moving?.id===d.id ? <>
-                <label>{t('project')}<input autoFocus list="library-projects" maxLength={120}
-                  placeholder={t('unassigned')} value={moving.name}
-                  onChange={e=>setMoving({...moving,name:e.target.value})}/></label>
-                <button className="btn btn-primary" onClick={moveDocument}>{t('saveProject')}</button>
-                <button className="btn" onClick={()=>setMoving(null)}>{t('cancel')}</button>
-              </> : <>
-                <span>{t('project')} · {name || t('unassigned')}</span>
-                {d.editable && <button className="btn btn-ghost" onClick={()=>setMoving({id:d.id,previous:name,name})}>{t('changeProject')}</button>}
-              </>}
-            </div>
-            <p>{d.language} · {label(d.index_status)} · <span className={d.my_review?'review-done':'review-pending'}>{t(d.my_review?'reviewDone':'reviewPending')}</span> · {t('publishedVersion',{version:d.published_version})} · {t('draftRevision',{revision:d.draft_revision})}{d.has_structured_tables&&<> · {t('tableSource')}</>}</p><DocumentActivity document={d}/></div><div className="library-actions"><a className="btn btn-secondary" href={`/api/library/${d.id}/original`} target="_blank" rel="noreferrer">{t('openOriginal')}</a>{d.editable&&<button className="btn btn-ghost" onClick={()=>openDocument(d.id)}>{t('editChunks')}</button>}</div></div>)}
-      </section>;
-    })}
+    {renderFolders(roots)}
     {legacyError && <p role="alert">{legacyError}</p>}
     {historical.length>0 && <details><summary>{t('historical',{count:historical.length})}</summary><p>{t('historicalHint')}</p>{historical.map(item=><div className="library-row" key={item.filename}><div><strong>{item.filename}</strong><p>{item.language} · {t('legacy-index')}</p></div>{admin&&<button className="btn" onClick={()=>{
       void run(async()=>{loadDoc(await api('/api/library/legacy-draft',jsonRequest({filename:item.filename})));await refresh();});

@@ -369,6 +369,16 @@ def indexed(document_id):
                 indexed_documents=len(remote),index_format='chunk-documents-v1')
 
 
+def _result_key(doc, chunk):
+    # Imported interview editions can differ only in whitespace or 台/臺.
+    # Compare the actual published passage too, since an editor may revise it.
+    fingerprint = doc.metadata_json.get('transcript_fingerprint')
+    if fingerprint:
+        passage = re.sub(r'\s+', '', chunk['content']).replace('臺', '台')
+        return ('transcript', fingerprint, chunk['order'], passage)
+    return ('document', doc.id, chunk['id'])
+
+
 def search(query, city=None, languages=None):
     from app.services import rag_timing
     started=time.monotonic()
@@ -429,8 +439,9 @@ def search(query, city=None, languages=None):
             if not chunk or remote.get('id')!=index_id(pub,chunk):continue
             if meta.get('content_sha256')!=hashlib.sha256(chunk['content'].encode()).hexdigest():continue
             if meta.get('document_id')!=doc.id or meta.get('version')!=pub.version:continue
-            if (doc.id,chunk['id']) in seen:continue
-            seen.add((doc.id,chunk['id']))
+            result_key = _result_key(snapshot, chunk)
+            if result_key in seen:continue
+            seen.add(result_key)
             pages=[r['page'] for r in chunk['refs'] if r['page'] is not None]
             results.append(dict(id=doc.id,title=doc.title,link=f'/api/library/{doc.id}/original',
                 snippets=[{'snippet':chunk['content']}],chunk_id=chunk['id'],refs=chunk['refs'],

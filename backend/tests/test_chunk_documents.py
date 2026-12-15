@@ -220,3 +220,14 @@ def test_diff_exposes_boundary_and_provenance_changes_when_full_text_is_identica
         active=db.get(store.Document,doc.id);active.published_version=1;active.draft=merged;db.commit()
     result=chunks.diff(doc.id)
     assert '-切片 2 · c2' in result and '原文範圍' in result
+
+
+def test_interview_results_only_merge_identical_passages_of_same_transcript():
+    original = store.Document(id='orig', metadata_json={'transcript_fingerprint':'same'})
+    final = store.Document(id='final', metadata_json={'transcript_fingerprint':'same'})
+    first = dict(id='a', order=0, content='台中 市')
+    second = dict(id='b', order=0, content='臺中市')
+    assert chunks._result_key(original, first) == chunks._result_key(final, second)
+    assert chunks._result_key(original, first) != chunks._result_key(final, dict(second, content='更新'))
+    final.metadata_json = {}
+    assert chunks._result_key(original, first) != chunks._result_key(final, second)
