@@ -38,14 +38,42 @@ def legacy_draft(body: LegacyDraftRequest):
     return documents.describe(documents.get(identifier, edit=True), include_content=True)
 
 @router.post('/library')
-async def upload(file: UploadFile = File(...), language: str = Form(''), city: str = Form(''),
+async def upload(file: UploadFile = File(...), language: str = Form(''), city: str = Form(''), project: str = Form('', max_length=120),
                  cleaned_text: str | None = Form(None), rights_confirmed: bool = Form(False)):
     require_editor()
     if not rights_confirmed:
         raise HTTPException(422, 'Confirm the rights to process and translate this document')
     data = await file.read(20*1024*1024+1)
     return documents.create(data, file.filename or 'document.txt', file.content_type or 'application/octet-stream',
-                            dict(language=language, city=city), cleaned_text)
+                            dict(language=language, city=city, **({'project': project.strip()} if project.strip() else {})), cleaned_text)
+
+
+class ProjectChange(BaseModel):
+    previous: str
+    project: str = Field(max_length=120)
+
+
+@router.patch('/library/{document_id}/project')
+def change_project(document_id: str, body: ProjectChange):
+    from app.services import audit
+    from app.services.library_projects import project_for
+    user = require_user()
+    project = body.project.strip()
+    with store.session() as db:
+        doc = db.scalar(select(store.Document).where(store.Document.id == document_id)
+                        .with_for_update())
+        if doc is None or not documents.can_read(doc, user):
+            raise HTTPException(404, 'Document not found')
+        if not user.editor or not (user.admin or doc.owner == user.id):
+            raise HTTPException(403, 'Document editing not permitted')
+        if project_for(doc.title, doc.metadata_json) != body.previous:
+            raise HTTPException(409, 'Document changed')
+        # An explicit empty string keeps this document unassigned.
+        doc.metadata_json = {**doc.metadata_json, 'project': project}
+        db.commit()
+    audit.record('document.project_updated', actor=user.email, target=document_id)
+    return {'project': project}
+
 
 @router.get('/library/{document_id}')
 def document(document_id: str):

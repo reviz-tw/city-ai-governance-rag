@@ -11,6 +11,7 @@ from pypdf import PdfReader
 from docx import Document as WordDocument
 from sqlalchemy import and_, func, select
 from app.services import store
+from app.services.library_projects import project_for
 from app.services.auth import User, require_user, require_editor
 from app.services.languages import normalize_language, detect
 from app.services.text_layout import reflow
@@ -285,6 +286,7 @@ def describe(doc, include_content=False, activity=None):
     user = require_user()
     editable = user.editor and (user.admin or doc.owner == user.id)
     result = dict(id=doc.id, title=doc.title, language=doc.language, original_hash=doc.original_hash,
+                  project=project_for(doc.title, doc.metadata_json),
                   metadata=doc.metadata_json, warnings=doc.extraction_warnings,
                   draft_revision=doc.draft_revision, published_version=doc.published_version,
                   index_status=doc.index_status, shared=doc.shared, editable=editable,

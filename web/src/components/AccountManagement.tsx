@@ -2,10 +2,11 @@ import {useEffect, useState} from 'react';
 import {api} from '../lib/api';
 import {useLocale} from '../lib/locale';
 import {AccountAdmission} from './AccountAdmission';
-type Account = {email:string; role:string; active:boolean};
+import {accountText} from '../lib/account-copy';
+type Account = {email:string; role:string; active:boolean; pending_request?:{id:string;kind:'register'|'deactivate';reason:string}};
 const roles = ['reader', 'editor', 'admin'] as const;
 export function AccountManagement({email, onClose}:{email:string; onClose:()=>void}) {
-  const {t, error:errorText} = useLocale();
+  const {t, lang, error:errorText} = useLocale();
   const [accounts,setAccounts]=useState<Account[]>([]);
   const [newEmail,setNewEmail]=useState('');
   const [role,setRole]=useState('reader');
@@ -16,13 +17,13 @@ export function AccountManagement({email, onClose}:{email:string; onClose:()=>vo
   useEffect(()=>{load().catch(e=>setError(e));},[]);
   const save=async(path:string, method:string, body?:unknown)=>{
     setBusy(true);setError(null);
-    try {await api(path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});await load();if(method==='POST')setNewEmail('');}
+    try {await api(path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});await load();if(path==='/api/accounts'&&method==='POST')setNewEmail('');}
     catch(e:any){setError(e);}finally{setBusy(false);}
   };
   return <section className="account-management account-admin" aria-label={t('accounts')}>
     <div className="account-heading"><h2>{t('accounts')}</h2><button className="btn btn-secondary" onClick={onClose}>{t('close')}</button></div>
     <p className="account-intro">{t('accountIntro')}</p>
-    <AccountAdmission onChange={load}/>
+
     {error != null && <p role="alert">{errorText(error)}</p>}
     <form onSubmit={e=>{e.preventDefault();save('/api/accounts','POST',{email:newEmail,role,active:true});}} className="account-create">
       <label>{t('email')}<input className="input" type="email" required maxLength={320} value={newEmail} onChange={e=>setNewEmail(e.target.value)}/></label>
@@ -33,11 +34,25 @@ export function AccountManagement({email, onClose}:{email:string; onClose:()=>vo
     <div className="account-list">{accounts.map(a=><article key={a.email} className="account-row">
       <div className="account-identity">
         <strong>{a.email}</strong>
-        <span className={a.active?'account-status is-active':'account-status'}>{t(a.active?'accountActive':'accountInactive')}</span>
+        {a.pending_request?.reason&&<span>{a.pending_request.reason}</span>}
+        {a.pending_request?.kind==='deactivate'&&<span>{accountText(lang,'deactivate')}</span>}
       </div>
-      <label>{t('accountRole')}<select className="input" aria-label={t('accountRoleLabel',{email:a.email})} value={a.role} disabled={busy||a.email===email} onChange={e=>save(`/api/accounts/${encodeURIComponent(a.email)}`,'PATCH',{role:e.target.value,active:a.active})}>{roles.map(value=><option key={value} value={value}>{t(`role_${value}`)}</option>)}</select></label>
-      <button className="btn btn-secondary" disabled={busy||a.email===email} onClick={()=>save(`/api/accounts/${encodeURIComponent(a.email)}`,'PATCH',{role:a.role,active:!a.active})}>{t(a.active?'disableAccount':'enableAccount')}</button>
+      <label>{t('accountRole')}<select className="input" aria-label={t('accountRoleLabel',{email:a.email})} value={a.role} disabled={busy||a.email===email||a.pending_request?.kind==='register'} onChange={e=>save(`/api/accounts/${encodeURIComponent(a.email)}`,'PATCH',{role:e.target.value,active:a.active})}>{roles.map(value=><option key={value} value={value}>{t(`role_${value}`)}</option>)}</select></label>
+      <label>{accountText(lang,'status')}<select className="input" aria-label={a.email+' '+accountText(lang,'status')}
+        value={a.pending_request?.kind==='register'?'pending':a.active?'active':'inactive'} disabled={busy||a.email===email}
+        onChange={e=>{
+          if(a.pending_request?.kind==='register'){
+            save(`/api/accounts/requests/${a.pending_request.id}/review`,'POST',{decision:'approve',note:accountText(lang,'approved')});
+          }else{
+            save(`/api/accounts/${encodeURIComponent(a.email)}`,'PATCH',{role:a.role,active:e.target.value==='active'});
+          }
+        }}>
+        {a.pending_request?.kind==='register'&&<option value="pending">{accountText(lang,'applying')}</option>}
+        <option value="active">{t('accountActive')}</option>
+        {a.pending_request?.kind!=='register'&&<option value="inactive">{t('accountInactive')}</option>}
+      </select></label>
       <button className="btn btn-secondary" disabled={busy||a.email===email} onClick={()=>{if(window.confirm(t('deleteAccountPrompt',{email:a.email})))save(`/api/accounts/${encodeURIComponent(a.email)}`,'DELETE');}}>{t('delete')}</button>
     </article>)}</div>
+    <AccountAdmission onChange={load}/>
   </section>;
 }

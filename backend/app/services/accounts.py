@@ -180,7 +180,18 @@ def list_accounts():
         visible = select(store.WorkspaceAccount).where(
             store.WorkspaceAccount.deleted_at.is_(None)
         ).order_by(store.WorkspaceAccount.email)
-        return [serialize(a) for a in db.scalars(visible)]
+        pending = {r.email: r for r in db.scalars(select(store.AccountRequest).where(
+            store.AccountRequest.status == 'pending', store.AccountRequest.kind.in_(['register', 'deactivate'])
+        ))}
+        rows = []
+        for account in db.scalars(visible):
+            row = serialize(account)
+            request = pending.get(account.email)
+            if request:
+                row['pending_request'] = {'id': request.id, 'kind': request.kind,
+                    'reason': (request.result or {}).get('application_reason', '')}
+            rows.append(row)
+        return rows
 
 
 @router.get('/audit-logs')
@@ -264,6 +275,12 @@ def mutate(email, body=None):
                 if pending:
                     raise HTTPException(409, 'Review the pending account request before enabling access')
                 account.last_active_at = now
+            else:
+                request = db.scalar(select(store.AccountRequest).where(store.AccountRequest.email == email,
+                    store.AccountRequest.kind == 'deactivate', store.AccountRequest.status == 'pending').with_for_update())
+                if request:
+                    request.status = 'approved'
+                    request.reviewed_by, request.reviewed_at = actor.email, now
             result = serialize(account)
         if body is None or not body.active:
             from app.services.membership import revoke_access

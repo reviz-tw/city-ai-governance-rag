@@ -1,3 +1,5 @@
+import {ChevronRight, Folder, FolderOpen} from 'lucide-react';
+import {groupProjects} from '../lib/library-projects';
 import {DoclingDrafts} from './DoclingDrafts';
 import {WorkspacePanel} from './WorkspacePanel';
 import {ReactNode, useEffect, useRef, useState} from 'react';
@@ -51,6 +53,9 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
   const [savedDraft, setSavedDraft] = useState('');
   const [indexed, setIndexed] = useState<any>(null);
   const [language,setLanguage] = useState('');
+  const [uploadProject,setUploadProject] = useState('');
+  const [moving,setMoving] = useState<{id:string;previous:string;name:string}|null>(null);
+  const [folders,setFolders] = useState(new Map<string,boolean>());
   const [city,setCity] = useState('');
   const [chunkSize,setChunkSize] = useState(1500);
   const [reflowUndo,setReflowUndo] = useState<{before:any[];after:string}|null>(null);
@@ -99,6 +104,18 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
   };
   const mutateChunks=(values:any[])=>setDoc({...doc,draft:values.map((value,order)=>({...value,order}))});
   const matches=(title:string)=>title.toLowerCase().includes(filter.toLowerCase());
+  const groups = groupProjects(docs, filter, reviewFilter, t('unassigned'));
+  const projects = [...new Set<string>(docs.map(d=>d.project).filter(Boolean))];
+  const expanded = (name:string) => folders.get(name) ?? (!!filter.trim() || reviewFilter !== 'all');
+  const moveDocument = () => run(async()=>{
+    if (!moving) return;
+    const {id,previous,name} = moving;
+    const {project} = await api('/api/library/'+encodeURIComponent(id)+'/project',
+      jsonRequest({previous,project:name.trim()},'PATCH'));
+    setDocs(items=>items.map(item=>item.id===id ? {...item,project} : item));
+    setFolders(old=>new Map(old).set(project,true));
+    setMoving(null);
+  });
   const historical=legacy.filter(item=>!docs.some(d=>d.legacy_filename===item.filename) && matches(item.filename));
   const pending=doc?.index_status==='pending';
   if(job) return <JobView id={job} onClose={()=>{setJob('');void refresh();if(doc)void run(async()=>loadDoc(await api(`/api/library/${doc.id}`)));}}/>;
@@ -107,17 +124,51 @@ export function Library({editor, admin=false, standalone=false, onClose, onSessi
     {error && <p role="alert">{error}</p>}
     <fieldset disabled={busy} className="library-controls">
     {!doc && <>
+    <datalist id="library-projects">{projects.map(name=><option key={name} value={name}/>)}</datalist>
     {editor && <details><summary>{t('newDocument')}</summary><label>{t('originalFile')}<input type="file" accept=".pdf,.docx,.txt,.md" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
       <label>{t('detectLanguage')}<input value={language} onChange={e=>setLanguage(e.target.value)} placeholder="zh-TW / en / ja"/></label>
       <label>{t('cityMetadata')}<input value={city} onChange={e=>setCity(e.target.value)}/></label>
+      <label>{t('project')}<input list="library-projects" maxLength={120} value={uploadProject} onChange={e=>setUploadProject(e.target.value)}/></label>
       <label>{t('cleanedText')}<textarea value={cleaned} onChange={e=>setCleaned(e.target.value)}/></label>
       <label><input type="checkbox" checked={rights} onChange={e=>setRights(e.target.checked)}/>{t('rights')}</label>
-      <button className="btn" disabled={!file||!rights} onClick={()=>run(async()=>{if(!file)return;const form=new FormData();form.append('file',file);form.append('rights_confirmed','true');form.append('language',language);form.append('city',city);if(cleaned)form.append('cleaned_text',cleaned);const d=await api('/api/library',{method:'POST',body:form});loadDoc(await api(`/api/library/${d.id}`));await refresh();})}>{t('uploadDraft')}</button>
+      <button className="btn" disabled={!file||!rights} onClick={()=>run(async()=>{if(!file)return;const form=new FormData();form.append('file',file);form.append('rights_confirmed','true');form.append('language',language);form.append('city',city);form.append('project',uploadProject);if(cleaned)form.append('cleaned_text',cleaned);const d=await api('/api/library',{method:'POST',body:form});loadDoc(await api(`/api/library/${d.id}`));await refresh();})}>{t('uploadDraft')}</button>
     </details>}
-    <div className="library-toolbar"><label>{t('searchDocuments')}<input value={filter} onChange={e=>setFilter(e.target.value)} placeholder={t('searchDocuments')}/></label><label>{t('reviewFilter')}<select value={reviewFilter} onChange={e=>setReviewFilter(e.target.value as 'all'|'pending'|'reviewed')}><option value="all">{t('reviewAll')}</option><option value="pending">{t('reviewPending')}</option><option value="reviewed">{t('reviewDone')}</option></select></label><button className="btn" onClick={()=>run(async()=>{await refresh();await refreshLegacy();})}>{t('refresh')}</button></div>
+    <div className="library-toolbar"><label>{t('projectSearch')}<input value={filter} onChange={e=>{setFilter(e.target.value);setFolders(new Map());}} placeholder={t('projectSearch')}/></label><label>{t('reviewFilter')}<select value={reviewFilter} onChange={e=>{setReviewFilter(e.target.value as 'all'|'pending'|'reviewed');setFolders(new Map());}}><option value="all">{t('reviewAll')}</option><option value="pending">{t('reviewPending')}</option><option value="reviewed">{t('reviewDone')}</option></select></label><button className="btn" onClick={()=>run(async()=>{await refresh();await refreshLegacy();})}>{t('refresh')}</button></div>
     {loading && <p role="status">{t('loading')}</p>}
     {!loading && !docs.length && !legacy.length && !error && !legacyError && <p className="empty-panel">{t('noDocuments')}</p>}
-    {docs.filter(d=>matches(d.title) && (reviewFilter==='all' || (reviewFilter==='reviewed')===!!d.my_review)).map(d=><div key={d.id} className="library-row"><div><strong>{d.title}</strong><p>{d.language} · {label(d.index_status)} · <span className={d.my_review?'review-done':'review-pending'}>{t(d.my_review?'reviewDone':'reviewPending')}</span> · {t('publishedVersion',{version:d.published_version})} · {t('draftRevision',{revision:d.draft_revision})}{d.has_structured_tables&&<> · {t('tableSource')}</>}</p><DocumentActivity document={d}/></div><div className="library-actions"><a className="btn btn-secondary" href={`/api/library/${d.id}/original`} target="_blank" rel="noreferrer">{t('openOriginal')}</a>{d.editable&&<button className="btn btn-ghost" onClick={()=>openDocument(d.id)}>{t('editChunks')}</button>}</div></div>)}
+    {!!docs.length && <div className="project-tools">
+      <strong>{t('project')} · {groups.length}</strong>
+      <span>{t('folderCount',{count:groups.reduce((sum,[,items])=>sum+items.length,0)})}</span>
+      <button className="btn btn-ghost" disabled={groups.every(([name])=>expanded(name))}
+        onClick={()=>setFolders(new Map(groups.map(([name])=>[name,true])))}>{t('expandProjects')}</button>
+      <button className="btn btn-ghost" disabled={groups.every(([name])=>!expanded(name))}
+        onClick={()=>setFolders(new Map(groups.map(([name])=>[name,false])))}>{t('collapseProjects')}</button>
+    </div>}
+    {groups.map(([name,items])=>{
+      const open = expanded(name);
+      const Icon = open ? FolderOpen : Folder;
+      return <section className="project-folder" key={name}>
+        <button type="button" className="project-toggle" aria-expanded={open}
+          onClick={()=>setFolders(old=>new Map(old).set(name,!open))}>
+          <ChevronRight size={16} aria-hidden/><Icon size={21} aria-hidden/>
+          <strong>{name || t('unassigned')}</strong>
+          <span>{t('folderCount',{count:items.length})}</span>
+        </button>
+        {open && items.map(d=><div key={d.id} className="library-row"><div><strong>{d.title}</strong><div className="project-field">
+              {moving?.id===d.id ? <>
+                <label>{t('project')}<input autoFocus list="library-projects" maxLength={120}
+                  placeholder={t('unassigned')} value={moving.name}
+                  onChange={e=>setMoving({...moving,name:e.target.value})}/></label>
+                <button className="btn btn-primary" onClick={moveDocument}>{t('saveProject')}</button>
+                <button className="btn" onClick={()=>setMoving(null)}>{t('cancel')}</button>
+              </> : <>
+                <span>{t('project')} · {name || t('unassigned')}</span>
+                {d.editable && <button className="btn btn-ghost" onClick={()=>setMoving({id:d.id,previous:name,name})}>{t('changeProject')}</button>}
+              </>}
+            </div>
+            <p>{d.language} · {label(d.index_status)} · <span className={d.my_review?'review-done':'review-pending'}>{t(d.my_review?'reviewDone':'reviewPending')}</span> · {t('publishedVersion',{version:d.published_version})} · {t('draftRevision',{revision:d.draft_revision})}{d.has_structured_tables&&<> · {t('tableSource')}</>}</p><DocumentActivity document={d}/></div><div className="library-actions"><a className="btn btn-secondary" href={`/api/library/${d.id}/original`} target="_blank" rel="noreferrer">{t('openOriginal')}</a>{d.editable&&<button className="btn btn-ghost" onClick={()=>openDocument(d.id)}>{t('editChunks')}</button>}</div></div>)}
+      </section>;
+    })}
     {legacyError && <p role="alert">{legacyError}</p>}
     {historical.length>0 && <details><summary>{t('historical',{count:historical.length})}</summary><p>{t('historicalHint')}</p>{historical.map(item=><div className="library-row" key={item.filename}><div><strong>{item.filename}</strong><p>{item.language} · {t('legacy-index')}</p></div>{admin&&<button className="btn" onClick={()=>{
       void run(async()=>{loadDoc(await api('/api/library/legacy-draft',jsonRequest({filename:item.filename})));await refresh();});

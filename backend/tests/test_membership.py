@@ -18,17 +18,9 @@ def client(monkeypatch):
         yield c
 
 def login(c, who='admin', **changes):
-    return c.post('/api/auth/login',headers=HEADERS,json={'credential':who,**CONSENT,**changes})
-
-def open_registration(c, **changes):
-    assert login(c).status_code==200
-    rule=c.get('/api/accounts/registration-policy').json()
-    response=c.put('/api/accounts/registration-policy',headers=HEADERS,json={**rule,'enabled':True,'allow_all':True,**changes})
-    assert response.status_code==200
-    c.post('/api/auth/logout',headers=HEADERS)
+    return c.post('/api/auth/login',headers=HEADERS,json={'credential':who,**CONSENT,'application_reason':'Research' if who=='new' else '',**changes})
 
 def test_registration_requires_consent_and_admin_approval(client):
-    open_registration(client)
     assert login(client,'new',terms_version='old').status_code==428
     with store.session() as db:
         assert db.get(store.WorkspaceAccount,'new@example.test') is None
@@ -56,14 +48,13 @@ def test_registration_requires_consent_and_admin_approval(client):
 
 
 def test_identity_first_consent_persists_across_logins_and_policy_updates(client, monkeypatch):
-    open_registration(client)
     identity = {'credential':'new'}
     def identify():
         return client.post('/api/auth/login', headers=HEADERS, json=identity)
 
     first = identify()
     assert first.status_code == 202
-    assert first.json()['access_status'] == 'consent_required'
+    assert first.json()['access_status'] == 'application_required'
     assert first.json()['email'] == 'new@example.test'
     assert first.json()['policy']['terms_version'] == CONSENT['terms_version']
     assert client.get('/api/library').status_code == 401
@@ -94,7 +85,6 @@ def test_identity_first_consent_persists_across_logins_and_policy_updates(client
 
 
 def test_registration_rejection_does_not_auto_register_again(client):
-    open_registration(client)
     req=login(client,'new').json()['request']['id']
     login(client)
     assert client.post(f'/api/accounts/requests/{req}/review',headers=HEADERS,json={'decision':'reject','note':'No access granted'}).status_code==200
@@ -104,18 +94,29 @@ def test_registration_rejection_does_not_auto_register_again(client):
     assert client.get('/api/library').status_code==401
 
 
-def test_registration_domains_exact_and_rules_stale(client,monkeypatch):
-    open_registration(client,allow_all=False,domains=['EXAMPLE.TEST'])
-    assert login(client,'new').status_code==202
-    monkeypatch.setattr(auth.id_token,'verify_oauth2_token',lambda *args:{'sub':'evil','email':'evil@sub.example.test','email_verified':True})
-    assert login(client,'evil').status_code==403
-    with pytest.raises(ValueError):m.Rules(domains=['*.example.test'])
-    token=auth.current_user.set(auth.User('admin','admin@example.test'))
-    try:
-        old=m.registration_policy();m.update_policy(m.Rules(**old))
-        with pytest.raises(Exception) as e:m.update_policy(m.Rules(**old))
-        assert e.value.status_code==409
-    finally:auth.current_user.reset(token)
+def test_unlisted_user_must_submit_form_before_appearing_in_account_list(client):
+    for reason in ['', '   ']:
+        result = login(client, 'new', application_reason=reason)
+        assert result.json()['access_status'] == 'application_required'
+    login(client)
+    assert all(row['email'] != 'new@example.test' for row in client.get('/api/accounts').json())
+    application = login(client, 'new').json()['request']
+    assert login(client, 'new').json()['request']['id'] == application['id']
+    login(client)
+    row = next(row for row in client.get('/api/accounts').json() if row['email']=='new@example.test')
+    assert not row['active']
+    assert row['pending_request'] == {'id':application['id'], 'kind':'register', 'reason':'Research'}
+
+
+def test_direct_deactivation_resolves_outstanding_request(client):
+    login(client, 'reader')
+    request = client.post('/api/account/requests', headers=HEADERS, json={'kind':'deactivate'}).json()
+    login(client)
+    assert client.patch('/api/accounts/reader@example.test', headers=HEADERS,
+                        json={'role':'reader', 'active':False}).status_code == 200
+    with store.session() as db:
+        assert db.get(store.AccountRequest, request['id']).status == 'approved'
+    assert login(client, 'reader').json()['access_status'] == 'inactive'
 
 
 def test_identity_binding_and_consent_cannot_be_bypassed(client,monkeypatch):
@@ -229,7 +230,6 @@ def test_pdf_preview_allows_only_same_origin_framing():
 
 
 def test_deleting_pending_registration_prevents_later_approval(client):
-    open_registration(client)
     request_id = login(client, 'new').json()['request']['id']
     login(client)
     assert client.delete('/api/accounts/new%40example.test', headers=HEADERS).is_success

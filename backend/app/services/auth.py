@@ -129,6 +129,7 @@ class LoginRequest(BaseModel):
     credential: str = Field(min_length=1, max_length=10000)
     terms_version: str = Field('', max_length=80)
     privacy_version: str = Field('', max_length=80)
+    application_reason: str = Field('', max_length=1000)
 
 @router.get('/config')
 def config():
@@ -141,7 +142,7 @@ def login(body: LoginRequest, request: Request, response: Response):
     if len(settings.AUTH_SESSION_SECRET) < 32:
         raise HTTPException(503, 'Session signing secret is not configured')
     info = verify_google_identity(body.credential)
-    admission = membership.admit_identity(info, body.terms_version, body.privacy_version)
+    admission = membership.admit_identity(info, body.terms_version, body.privacy_version, body.application_reason)
     if 'access_status' in admission:
         response.delete_cookie('governance_session', path='/')
         response.status_code = 202

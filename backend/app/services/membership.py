@@ -30,7 +30,7 @@ def current_consent(profile, account):
     )
 
 
-def admit_identity(info, terms, privacy):
+def admit_identity(info, terms, privacy, application_reason=''):
     """Only called after Google validation. No roles or subject accepted from client."""
     email, subject = info['email'].strip().lower(), info['sub']
     now = time.time()
@@ -38,16 +38,11 @@ def admit_identity(info, terms, privacy):
         account = db.scalar(select(store.WorkspaceAccount).where(store.WorkspaceAccount.email == email).with_for_update())
         if account and not account.active:
             profile = db.get(store.AccountProfile, email)
-            if not profile or profile.subject != subject:
+            if profile and profile.subject != subject:
                 raise HTTPException(403, 'This account is not enabled for this workspace')
             latest = db.scalar(select(store.AccountRequest).where(store.AccountRequest.subject == subject)
                 .order_by(store.AccountRequest.created_at.desc()))
             return {'access_status': 'inactive', 'request': serialized_request(latest) if latest else None}
-        if not account:
-            rule = db.get(store.RegistrationPolicy, 1)
-            if not rule or not rule.enabled or not (rule.allow_all or email in rule.emails or email.rsplit('@', 1)[-1] in rule.domains):
-                audit.record('auth.access.denied', actor=email, status='denied')
-                raise HTTPException(403, 'This account is not enabled for this workspace')
         profile = db.get(store.AccountProfile, email)
         if profile and profile.subject != subject:
             raise HTTPException(403, 'Google identity does not match the registered account')
@@ -55,7 +50,11 @@ def admit_identity(info, terms, privacy):
         if other and other.email != email:
             raise HTTPException(403, 'Google identity does not match the registered account')
         has_consent = current_consent(profile, account)
+        if not account and not application_reason.strip():
+            return {'access_status': 'application_required', 'email': email, 'policy': policies()}
         if not terms and not privacy:
+            if not account:
+                raise HTTPException(428, 'Current terms and privacy consent required')
             if not has_consent:
                 return {'access_status': 'consent_required', 'email': email, 'policy': policies()}
         elif terms != POLICY['terms_version'] or privacy != POLICY['privacy_version']:
@@ -66,7 +65,8 @@ def admit_identity(info, terms, privacy):
                 last_active_at=now, updated_at=now, updated_by='system:consented-registration')
             db.add(account)
             registration = store.AccountRequest(id=uuid.uuid4().hex, email=email, subject=subject,
-                kind='register', status='pending', created_at=now)
+                kind='register', status='pending', created_at=now,
+                result={'application_reason': application_reason.strip()})
             db.add(registration)
         if not profile:
             profile = store.AccountProfile(email=email, subject=subject, display_name='')
@@ -82,60 +82,6 @@ def admit_identity(info, terms, privacy):
             db.rollback()
             raise HTTPException(409, 'Account changed; sign in again') from None
         return {'access_status': 'pending', 'request': serialized_request(registration)} if is_new else {'generation': profile.session_generation}
-
-
-class Rules(BaseModel):
-    enabled: bool = False
-    allow_all: bool = False
-    emails: list[str] = Field(default_factory=list, max_length=1000)
-    domains: list[str] = Field(default_factory=list, max_length=100)
-    revision: int = Field(1, ge=1)
-
-    @field_validator('emails')
-    @classmethod
-    def valid_emails(cls, values):
-        return sorted({accounts.AccountInput(email=value).email for value in values})
-
-    @field_validator('domains')
-    @classmethod
-    def valid_domains(cls, values):
-        import re
-        result = set()
-        for value in values:
-            value = value.strip().lower().encode('idna').decode('ascii')
-            if len(value) > 253 or not re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}', value):
-                raise ValueError('Enter an exact domain without wildcards')
-            result.add(value)
-        return sorted(result)
-
-
-@router.get('/accounts/registration-policy')
-def registration_policy():
-    accounts.require_admin()
-    with store.session() as db:
-        row = db.get(store.RegistrationPolicy, 1)
-        return {k: getattr(row, k) for k in Rules.model_fields} if row else Rules().model_dump()
-
-
-@router.put('/accounts/registration-policy')
-def update_policy(body: Rules):
-    actor = accounts.require_admin()
-    with store.session() as db:
-        # Serialize with all other account administration operations.
-        list(db.scalars(select(store.WorkspaceAccount).order_by(store.WorkspaceAccount.email).with_for_update()))
-        row = db.get(store.RegistrationPolicy, 1)
-        if body.revision != (row.revision if row else 1):
-            raise HTTPException(409, 'Registration policy changed; reload')
-        if row is None:
-            row = store.RegistrationPolicy(id=1)
-            db.add(row)
-        for key, value in body.model_dump().items():
-            setattr(row, key, value)
-        row.revision += 1
-        db.commit()
-    audit.record('account.registration_policy.updated', actor=actor.email,
-        details={'enabled': body.enabled, 'allow_all': body.allow_all, 'email_count': len(body.emails), 'domain_count': len(body.domains)})
-    return registration_policy()
 
 
 def serialized_request(row):
@@ -198,10 +144,15 @@ def cancel_request(request_id: str):
 
 
 @router.get('/accounts/requests')
-def list_requests():
+def list_requests(kind: Literal['delete_personal_data', 'register', 'deactivate'] | None = None, pending_only: bool = False):
     accounts.require_admin()
     with store.session() as db:
-        return [serialized_request(r) for r in db.scalars(select(store.AccountRequest).order_by(store.AccountRequest.created_at.desc()).limit(500))]
+        query = select(store.AccountRequest)
+        if kind:
+            query = query.where(store.AccountRequest.kind == kind)
+        if pending_only:
+            query = query.where(store.AccountRequest.status == 'pending')
+        return [serialized_request(r) for r in db.scalars(query.order_by(store.AccountRequest.created_at.desc()).limit(500))]
 
 
 class ReviewInput(BaseModel):
