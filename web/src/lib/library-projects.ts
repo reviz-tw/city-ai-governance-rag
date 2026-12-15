@@ -1,7 +1,11 @@
 interface LibraryItem {
   title: string;
   project?: string;
-  my_review?: unknown;
+  folder_paths?: string[][];
+  my_review?: {version:number;reviewed_at?:number};
+  published_version?: number;
+  index_status?: string;
+  editable?: boolean;
   metadata?: {
     source_path?: string;
     city?: string;
@@ -18,6 +22,8 @@ export interface LibraryFolder<T> {
 }
 
 function sourceFolders(doc:LibraryItem, other:string):string[][] {
+  if (doc.folder_paths?.length) return doc.folder_paths;
+  // Fall back only for responses from pre-migration servers.
   const metadata = doc.metadata;
   const locations = Array.isArray(metadata?.drive_locations) ? metadata.drive_locations : [];
   const paths = [metadata?.source_path,...locations.map(location=>location.source_path)];
@@ -32,6 +38,11 @@ function sourceFolders(doc:LibraryItem, other:string):string[][] {
   return city && /^(台北|新北|桃園|台中|台南|高雄)市$/.test(city) ? [[city,other]] : [[other]];
 }
 
+export function reviewable(doc:LibraryItem) {
+  return doc?.editable && doc.published_version > 0 &&
+    (doc.index_status==='indexed' || doc.index_status==='indexed_cleanup_pending');
+}
+
 export function libraryTree<T extends LibraryItem>(
   docs:T[], query:string, review:'all'|'reviewed'|'pending', unassigned:string, other:string
 ) {
@@ -41,7 +52,11 @@ export function libraryTree<T extends LibraryItem>(
   const keys:string[] = [];
   let count = 0;
   for (const doc of docs) {
-    if (review !== 'all' && (review === 'reviewed') !== Boolean(doc.my_review)) continue;
+    if (review !== 'all') {
+      if (!reviewable(doc)) continue;
+      const marked = doc.my_review?.version === doc.published_version;
+      if ((review === 'reviewed') !== marked) continue;
+    }
     const included = new Set<string>();
     const leaves = new Set<string>();
     for (const path of sourceFolders(doc,other)) {

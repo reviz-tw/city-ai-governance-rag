@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from app.models.artifacts import ArtifactRequest
-from app.services import documents, jobs, store
+from app.services import documents, jobs, store, classification
 from app.services.auth import require_user, require_editor
 
 router = APIRouter(prefix='/api')
@@ -39,13 +39,19 @@ def legacy_draft(body: LegacyDraftRequest):
 
 @router.post('/library')
 async def upload(file: UploadFile = File(...), language: str = Form(''), city: str = Form(''), project: str = Form('', max_length=120),
+                 folder_ids: list[str] | None = Form(None), project_ids: list[str] | None = Form(None),
                  cleaned_text: str | None = Form(None), rights_confirmed: bool = Form(False)):
-    require_editor()
+    user = require_editor()
+    selected = None
+    if folder_ids or project_ids:
+        if not user.admin:
+            raise HTTPException(403, 'Administrator required')
+        selected = (folder_ids or [],project_ids or [])
     if not rights_confirmed:
         raise HTTPException(422, 'Confirm the rights to process and translate this document')
     data = await file.read(20*1024*1024+1)
     return documents.create(data, file.filename or 'document.txt', file.content_type or 'application/octet-stream',
-                            dict(language=language, city=city, **({'project': project.strip()} if project.strip() else {})), cleaned_text)
+                            dict(language=language, city=city, **({'project': project.strip()} if project.strip() else {})), cleaned_text, selected=selected)
 
 
 class ProjectChange(BaseModel):
@@ -56,20 +62,11 @@ class ProjectChange(BaseModel):
 @router.patch('/library/{document_id}/project')
 def change_project(document_id: str, body: ProjectChange):
     from app.services import audit
-    from app.services.library_projects import project_for
     user = require_user()
     project = body.project.strip()
     with store.session() as db:
-        doc = db.scalar(select(store.Document).where(store.Document.id == document_id)
-                        .with_for_update())
-        if doc is None or not documents.can_read(doc, user):
-            raise HTTPException(404, 'Document not found')
-        if not user.editor or not (user.admin or doc.owner == user.id):
-            raise HTTPException(403, 'Document editing not permitted')
-        if project_for(doc.title, doc.metadata_json) != body.previous:
-            raise HTTPException(409, 'Document changed')
-        # An explicit empty string keeps this document unassigned.
-        doc.metadata_json = {**doc.metadata_json, 'project': project}
+        doc = classification.editable_document(db,user,document_id)
+        classification.set_single_project(db,doc,project,body.previous)
         db.commit()
     audit.record('document.project_updated', actor=user.email, target=document_id)
     return {'project': project}

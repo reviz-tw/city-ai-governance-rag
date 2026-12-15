@@ -11,7 +11,7 @@ from pypdf import PdfReader
 from docx import Document as WordDocument
 from sqlalchemy import and_, func, select
 from app.services import store
-from app.services.library_projects import project_for
+from app.services import classification
 from app.services.auth import User, require_user, require_editor
 from app.services.languages import normalize_language, detect
 from app.services.text_layout import reflow
@@ -190,7 +190,7 @@ def baseline(blocks, limit=1500, *, reflow_pdf=False):
     return packed
 
 
-def create(data: bytes, filename: str, mime: str, metadata: dict, cleaned_text: str | None = None):
+def create(data: bytes, filename: str, mime: str, metadata: dict, cleaned_text: str | None = None, *, selected=None):
     user = require_editor()
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(413, 'Upload limit: 20 MiB')
@@ -220,6 +220,16 @@ def create(data: bytes, filename: str, mime: str, metadata: dict, cleaned_text: 
                              mime=mime, metadata_json=metadata, blocks=blocks, extraction_warnings=warnings,
                              draft=draft)
         db.add(doc)
+        db.flush()
+        if selected is None:
+            classification.backfill(db, document_id=doc.id)
+        else:
+            classification.lock(db.connection())
+            folder_ids, project_ids = selected
+            if not folder_ids:
+                classification.backfill(db, document_id=doc.id)
+                folder_ids = classification.assignments(db,[doc.id])[doc.id]['folder_ids']
+            classification.replace_links(db,doc,folder_ids,project_ids)
         db.commit()
     return describe(doc)
 
@@ -282,11 +292,10 @@ def mark_reviewed(document_id: str, version: int, *, reviewed: bool = True):
         return describe(doc, include_content=True)
 
 
-def describe(doc, include_content=False, activity=None):
+def describe(doc, include_content=False, activity=None, categories=None):
     user = require_user()
     editable = user.editor and (user.admin or doc.owner == user.id)
     result = dict(id=doc.id, title=doc.title, language=doc.language, original_hash=doc.original_hash,
-                  project=project_for(doc.title, doc.metadata_json),
                   metadata=doc.metadata_json, warnings=doc.extraction_warnings,
                   draft_revision=doc.draft_revision, published_version=doc.published_version,
                   index_status=doc.index_status, shared=doc.shared, editable=editable,
@@ -294,6 +303,10 @@ def describe(doc, include_content=False, activity=None):
     if activity is None:
         with store.session() as db:
             activity = activity_for_documents(db, [doc.id])[doc.id]
+    if categories is None:
+        with store.session() as db:
+            categories = classification.assignments(db,[doc.id])[doc.id]
+    result.update(categories)
     result.update(activity)
     if doc.id.startswith("legacy-"):
         from app.core.config import settings
@@ -318,11 +331,12 @@ def list_documents():
             store.Document.id, store.Document.owner, store.Document.shared, store.Document.readers))
         visible_ids = [d.id for d in db.scalars(headers) if can_read(d, user)]
         activity = activity_for_documents(db, visible_ids)
+        categories = classification.assignments(db,visible_ids)
         # Stream one source at a time for the table flag. Draft text is never
         # needed in the catalogue; loading every source/draft together exhausts RAM.
         rows = select(store.Document).where(store.Document.id.in_(visible_ids)).options(
             defer(store.Document.draft, raiseload=True)).execution_options(yield_per=1)
-        return [describe(d, activity=activity[d.id]) for d in db.scalars(rows)]
+        return [describe(d, activity=activity[d.id], categories=categories[d.id]) for d in db.scalars(rows)]
 
 
 def legacy_identifier(result):
@@ -384,6 +398,8 @@ def prepare_legacy(result):
                              draft=baseline(blocks, reflow_pdf=filename.lower().endswith('.pdf')), index_status='legacy-index', published_version=0))
         from sqlalchemy.exc import IntegrityError
         try:
+            db.flush()
+            classification.backfill(db, document_id=identifier)
             db.commit()
         except IntegrityError:
             db.rollback()

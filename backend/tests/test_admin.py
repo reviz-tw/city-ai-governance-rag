@@ -285,3 +285,26 @@ def test_worker_migration_accepts_only_configured_audiences_and_worker_identity(
     claims.update(aud=settings.APP_ORIGIN, email='different@example.test')
     with pytest.raises(HTTPException):
         verify_worker(request)
+
+
+def test_classification_api_upload_and_move(client):
+    login(client,'admin')
+    cat = client.get('/api/classification').json()
+    for kind, name in [('folder','研究'),('project','甲'),('project','乙')]:
+        response = client.post('/api/classification',json=dict(kind=kind,name=name,revision=cat['revision']),headers=HEADERS)
+        assert response.status_code == 200, response.text
+        cat = response.json()
+    folders = [f['id'] for f in cat['folders']]
+    projects = [p['id'] for p in cat['projects']]
+    response = client.post('/api/library',files={'file':('test.txt',b'Test text','text/plain')},
+                           data=dict(language='en',rights_confirmed='true',folder_ids=folders,project_ids=projects),headers=HEADERS)
+    assert response.status_code == 200, response.text
+    doc = response.json()
+    assert doc['folder_ids'] == folders and doc['project_ids'] == projects
+    endpoint = '/api/library/'+doc['id']+'/classification'
+    payload = dict(revision=doc['classification_revision'],folder_ids=folders,project_ids=projects[:1])
+    assert client.patch(endpoint,json=payload,headers=HEADERS).status_code == 200
+    assert client.get('/api/library').json()[0]['project_ids'] == projects[:1]
+    login(client,'reader')
+    assert client.get('/api/classification').status_code == 403
+    assert client.patch(endpoint,json=payload,headers=HEADERS).status_code == 403

@@ -3,7 +3,7 @@ import os
 import time
 from functools import lru_cache
 from pathlib import Path
-from sqlalchemy import JSON, Boolean, Float, Integer, String, Text, create_engine
+from sqlalchemy import ForeignKey, Index, func, JSON, Boolean, Float, Integer, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from app.core.config import settings
 
@@ -29,6 +29,36 @@ class Document(Base):
     published_version: Mapped[int] = mapped_column(Integer, default=0)
     index_status: Mapped[str] = mapped_column(String(30), default='unpublished')
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
+
+
+class Folder(Base):
+    __tablename__ = 'folders'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey('folders.id'), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    drive_folder_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    __table_args__ = (Index('folder_sibling_name', func.coalesce(parent_id, ''), name, unique=True),)
+
+
+class Project(Base):
+    __tablename__ = 'projects'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    city: Mapped[str] = mapped_column(String(100), default='')
+    description: Mapped[str] = mapped_column(Text, default='')
+
+
+class DocumentFolder(Base):
+    __tablename__ = 'document_folders'
+    document_id: Mapped[str] = mapped_column(ForeignKey('documents.id', ondelete='CASCADE'), primary_key=True)
+    folder_id: Mapped[str] = mapped_column(ForeignKey('folders.id'), primary_key=True, index=True)
+
+
+class DocumentProject(Base):
+    __tablename__ = 'document_projects'
+    document_id: Mapped[str] = mapped_column(ForeignKey('documents.id', ondelete='CASCADE'), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey('projects.id'), primary_key=True, index=True)
+
 
 class Publication(Base):
     __tablename__ = 'publications'
@@ -132,7 +162,13 @@ def session():
 
 
 def initialize():
-    Base.metadata.create_all(engine())
+    from app.services import classification
+    with engine().begin() as connection:
+        classification.lock(connection)
+        Base.metadata.create_all(connection)
+    with session() as db:
+        classification.backfill(db)
+        db.commit()
     _ensure_account_columns()
     from app.services.accounts import bootstrap
     bootstrap()

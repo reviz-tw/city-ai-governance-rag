@@ -14,6 +14,7 @@ from app.mcp.server import mcp
 from app.services.auth import router as auth_router
 from app.services.auth_middleware import AuthenticationMiddleware
 from app.api.workspace import router as workspace_router
+from app.api.classification import router as classification_router
 from app.services import store
 import threading
 from app.worker import serve
@@ -84,6 +85,7 @@ from app.services.accounts import router as accounts_router
 app.include_router(accounts_router)
 from app.services.conversations import router as conversations_router
 app.include_router(conversations_router)
+app.include_router(classification_router)
 app.include_router(workspace_router)
 
 class UnifiedMCPApp:
