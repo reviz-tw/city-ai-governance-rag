@@ -108,15 +108,18 @@ def test_unlisted_user_must_submit_form_before_appearing_in_account_list(client)
     assert row['pending_request'] == {'id':application['id'], 'kind':'register', 'reason':'Research'}
 
 
-def test_direct_deactivation_resolves_outstanding_request(client):
+def test_retired_deactivation_request_is_hidden_and_does_not_block_deletion(client):
     login(client, 'reader')
-    request = client.post('/api/account/requests', headers=HEADERS, json={'kind':'deactivate'}).json()
-    login(client)
-    assert client.patch('/api/accounts/reader@example.test', headers=HEADERS,
-                        json={'role':'reader', 'active':False}).status_code == 200
+    assert client.post('/api/account/requests', headers=HEADERS, json={'kind':'deactivate'}).status_code == 422
     with store.session() as db:
-        assert db.get(store.AccountRequest, request['id']).status == 'approved'
-    assert login(client, 'reader').json()['access_status'] == 'inactive'
+        db.add(store.AccountRequest(id='legacy', email='reader@example.test', subject='reader', kind='deactivate'))
+        db.commit()
+    assert client.get('/api/account').json()['requests'] == []
+    assert client.post('/api/account/requests', headers=HEADERS, json={'kind':'delete_personal_data'}).status_code == 201
+    login(client)
+    assert all(r['id'] != 'legacy' for r in client.get('/api/accounts/requests').json())
+    assert client.post('/api/accounts/requests/legacy/review', headers=HEADERS,
+                       json={'decision':'approve', 'note':'Old request'}).status_code == 404
 
 
 def test_identity_binding_and_consent_cannot_be_bypassed(client,monkeypatch):
@@ -131,8 +134,8 @@ def test_identity_binding_and_consent_cannot_be_bypassed(client,monkeypatch):
 
 def test_request_ownership_cancellation_and_admin_boundary(client):
     login(client,'reader')
-    row=client.post('/api/account/requests',headers=HEADERS,json={'kind':'deactivate'}).json()
-    assert client.post('/api/account/requests',headers=HEADERS,json={'kind':'deactivate'}).status_code==409
+    row=client.post('/api/account/requests',headers=HEADERS,json={'kind':'delete_personal_data'}).json()
+    assert client.post('/api/account/requests',headers=HEADERS,json={'kind':'delete_personal_data'}).status_code==409
     assert client.post(f"/api/accounts/requests/{row['id']}/review",headers=HEADERS,json={'decision':'approve','note':'x'}).status_code==403
     login(client,'editor')
     assert client.delete('/api/account/requests/'+row['id'],headers=HEADERS).status_code==404
@@ -145,9 +148,8 @@ def test_deactivation_revokes_old_cookie_and_token_after_reenable(client):
     login(client,'editor')
     cookie=client.cookies.get('governance_session')
     token=client.post('/api/auth/mcp-token',headers=HEADERS).json()['token']
-    row=client.post('/api/account/requests',headers=HEADERS,json={'kind':'deactivate'}).json()
     login(client)
-    assert client.post(f"/api/accounts/requests/{row['id']}/review",headers=HEADERS,json={'decision':'approve','note':'Deactivated; documents retained'}).status_code==200
+    assert client.patch('/api/accounts/editor@example.test',headers=HEADERS,json={'role':'editor','active':False}).status_code==200
     assert client.patch('/api/accounts/editor@example.test',headers=HEADERS,json={'role':'editor','active':True}).status_code==200
     client.cookies.clear();client.cookies.set('governance_session',cookie)
     assert client.get('/api/auth/me').status_code==401
@@ -155,9 +157,9 @@ def test_deactivation_revokes_old_cookie_and_token_after_reenable(client):
     assert login(client,'editor').status_code==200
 
 
-def test_last_admin_cannot_approve_own_deactivation(client):
+def test_last_admin_cannot_approve_own_deletion(client):
     login(client)
-    row=client.post('/api/account/requests',headers=HEADERS,json={'kind':'deactivate'}).json()
+    row=client.post('/api/account/requests',headers=HEADERS,json={'kind':'delete_personal_data'}).json()
     assert client.post(f"/api/accounts/requests/{row['id']}/review",headers=HEADERS,json={'decision':'approve','note':'disable'}).status_code==409
     assert client.get('/api/auth/me').json()['admin']
 

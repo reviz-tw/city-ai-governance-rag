@@ -40,7 +40,8 @@ def admit_identity(info, terms, privacy, application_reason=''):
             profile = db.get(store.AccountProfile, email)
             if profile and profile.subject != subject:
                 raise HTTPException(403, 'This account is not enabled for this workspace')
-            latest = db.scalar(select(store.AccountRequest).where(store.AccountRequest.subject == subject)
+            latest = db.scalar(select(store.AccountRequest).where(store.AccountRequest.subject == subject,
+                store.AccountRequest.kind != 'deactivate')
                 .order_by(store.AccountRequest.created_at.desc()))
             return {'access_status': 'inactive', 'request': serialized_request(latest) if latest else None}
         profile = db.get(store.AccountProfile, email)
@@ -103,12 +104,12 @@ def my_account():
                 'policy_hash': r.policy_hash, 'accepted_at': r.accepted_at} for r in db.scalars(
                     select(store.AccountConsent).where(store.AccountConsent.subject == user.id).order_by(store.AccountConsent.accepted_at.desc()))],
             'requests': [serialized_request(r) for r in db.scalars(select(store.AccountRequest)
-                .where(store.AccountRequest.subject == user.id).order_by(store.AccountRequest.created_at.desc()))],
+                .where(store.AccountRequest.subject == user.id, store.AccountRequest.kind != 'deactivate').order_by(store.AccountRequest.created_at.desc()))],
         }
 
 
 class RequestInput(BaseModel):
-    kind: Literal['deactivate', 'delete_personal_data']
+    kind: Literal['delete_personal_data']
 
 
 @router.post('/account/requests', status_code=201)
@@ -118,7 +119,7 @@ def submit_request(body: RequestInput):
     with store.session() as db:
         db.scalar(select(store.WorkspaceAccount).where(store.WorkspaceAccount.email == user.email).with_for_update())
         pending = db.scalar(select(store.AccountRequest).where(store.AccountRequest.subject == user.id,
-            store.AccountRequest.status.in_(['pending', 'processing'])))
+            store.AccountRequest.kind != 'deactivate', store.AccountRequest.status.in_(['pending', 'processing'])))
         if pending:
             raise HTTPException(409, 'An account request is already pending')
         row = store.AccountRequest(id=uuid.uuid4().hex, email=user.email, subject=user.id, kind=body.kind)
@@ -134,7 +135,7 @@ def cancel_request(request_id: str):
     user = require_user()
     with store.session() as db:
         row = db.scalar(select(store.AccountRequest).where(store.AccountRequest.id == request_id).with_for_update())
-        if not row or row.subject != user.id:
+        if not row or row.subject != user.id or row.kind == 'deactivate':
             raise HTTPException(404, 'Request not found')
         if row.status != 'pending':
             raise HTTPException(409, 'Request has already been reviewed')
@@ -144,10 +145,10 @@ def cancel_request(request_id: str):
 
 
 @router.get('/accounts/requests')
-def list_requests(kind: Literal['delete_personal_data', 'register', 'deactivate'] | None = None, pending_only: bool = False):
+def list_requests(kind: Literal['delete_personal_data', 'register'] | None = None, pending_only: bool = False):
     accounts.require_admin()
     with store.session() as db:
-        query = select(store.AccountRequest)
+        query = select(store.AccountRequest).where(store.AccountRequest.kind != 'deactivate')
         if kind:
             query = query.where(store.AccountRequest.kind == kind)
         if pending_only:
@@ -173,7 +174,7 @@ def review_request(request_id: str, body: ReviewInput):
     with store.session() as db:
         all_accounts = list(db.scalars(select(store.WorkspaceAccount).order_by(store.WorkspaceAccount.email).with_for_update()))
         row = db.scalar(select(store.AccountRequest).where(store.AccountRequest.id == request_id).with_for_update())
-        if not row:
+        if not row or row.kind not in ('register', 'delete_personal_data'):
             raise HTTPException(404, 'Request not found')
         if row.status != 'pending':
             raise HTTPException(409, 'Request has already been reviewed')
@@ -196,7 +197,7 @@ def review_request(request_id: str, body: ReviewInput):
             if account:
                 account.active = False; account.updated_at = time.time(); account.updated_by = actor.email
             revoke_access(db, row.email)
-            row.status = 'processing' if row.kind == 'delete_personal_data' else 'approved'
+            row.status = 'processing'
         else:
             row.status = 'rejected'
         row.reviewed_at = time.time(); row.reviewed_by = actor.email; row.review_note = body.note

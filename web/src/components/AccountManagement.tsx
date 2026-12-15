@@ -3,7 +3,7 @@ import {api} from '../lib/api';
 import {useLocale} from '../lib/locale';
 import {AccountAdmission} from './AccountAdmission';
 import {accountText} from '../lib/account-copy';
-type Account = {email:string; role:string; active:boolean; pending_request?:{id:string;kind:'register'|'deactivate';reason:string}};
+type Account = {email:string; role:string; active:boolean; pending_request?:{id:string;kind:'register';reason:string}};
 const roles = ['reader', 'editor', 'admin'] as const;
 export function AccountManagement({email, onClose}:{email:string; onClose:()=>void}) {
   const {t, lang, error:errorText} = useLocale();
@@ -35,7 +35,6 @@ export function AccountManagement({email, onClose}:{email:string; onClose:()=>vo
       <div className="account-identity">
         <strong>{a.email}</strong>
         {a.pending_request?.reason&&<span>{a.pending_request.reason}</span>}
-        {a.pending_request?.kind==='deactivate'&&<span>{accountText(lang,'deactivate')}</span>}
       </div>
       <label>{t('accountRole')}<select className="input" aria-label={t('accountRoleLabel',{email:a.email})} value={a.role} disabled={busy||a.email===email||a.pending_request?.kind==='register'} onChange={e=>save(`/api/accounts/${encodeURIComponent(a.email)}`,'PATCH',{role:e.target.value,active:a.active})}>{roles.map(value=><option key={value} value={value}>{t(`role_${value}`)}</option>)}</select></label>
       <label>{accountText(lang,'status')}<select className="input" aria-label={a.email+' '+accountText(lang,'status')}
