@@ -2,7 +2,7 @@ import {WorkspacePanel} from './WorkspacePanel';
 import {useEffect, useRef, useState} from 'react';
 import {api, ApiError, jsonRequest} from '../lib/api';
 import {watchTranslations} from '../lib/translation-polling';
-import {CONTENT_LANGUAGES} from '../lib/languages';
+import {selectableContentLanguages, CONTENT_LANGUAGES} from '../lib/languages';
 import {useLocale} from '../lib/locale';
 import {Citation, ChunkTranslationResult} from '../types';
 import {sourceDisplayText} from '../lib/source-display';
@@ -73,7 +73,7 @@ export function SourceReader({citation,sessionId,turnId,onMissing,onClose}: {cit
   const saved = Boolean(citation.snippet) && (!id ||
     (doc && !citation.chunk_id && !citation.block_ids?.length) ||
     useSaved);
-  const languageSelector = <label>{t('translateTarget')}<select value={target} onChange={e=>setTarget(e.target.value)}>{Object.entries(CONTENT_LANGUAGES).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label>;
+  const languageSelector = <label>{t('translateTarget')}<select value={target} onChange={e=>setTarget(e.target.value)}>{selectableContentLanguages.map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label>;
   return <WorkspacePanel title={t('readerTitle')} onClose={onClose}>
     {!saved&&error&&<p role="alert">{errorText(error)}</p>}
     {!saved&&docError&&<p role="alert">{errorText(docError)}</p>}

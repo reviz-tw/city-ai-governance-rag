@@ -191,7 +191,7 @@ def test_personal_deletion_waits_for_generation_and_preserves_research(client,so
         assert request.status=='completed' and request.result['tasks_deleted']==1
         assert db.get(store.WorkspaceAccount,'editor@example.test').active is False
     assert not store.local_path('jobs/output/report.pdf').exists()
-    assert login(client,'editor').json()['request']['status']=='completed'
+    assert login(client,'editor').json()['access_status']=='application_required'
 
 
 def test_security_headers_on_unauthenticated_and_policy_responses(client,monkeypatch):
@@ -238,4 +238,48 @@ def test_deleting_pending_registration_prevents_later_approval(client):
     review = client.post(f'/api/accounts/requests/{request_id}/review', headers=HEADERS,
                          json={'decision':'approve', 'note':'Reviewed'})
     assert review.status_code == 409
-    assert login(client, 'new').json()['request']['status'] == 'cancelled'
+    assert login(client, 'new', application_reason='').json()['access_status'] == 'application_required'
+    new_request = login(client, 'new').json()['request']
+    assert new_request['status'] == 'pending' and new_request['id'] != request_id
+    login(client)
+    row = next(r for r in client.get('/api/accounts').json() if r['email']=='new@example.test')
+    assert not row['active'] and row['pending_request']['id'] == new_request['id']
+
+
+def test_disabled_account_reapplies_and_admin_can_read_prior_logins(client):
+    login(client, 'editor')
+    history = '/api/accounts/editor@example.test/login-history'
+    assert client.get(history).status_code == 403
+    login(client)
+    times = client.get(history).json()
+    assert times and times == sorted(times, reverse=True)
+    assert client.patch('/api/accounts/editor@example.test', headers=HEADERS,
+                        json={'role':'editor','active':False}).is_success
+    prompt = client.post('/api/auth/login', headers=HEADERS, json={'credential':'editor'}).json()
+    assert prompt['access_status']=='application_required' and not prompt['consent_required']
+    body = {'credential':'editor','application_reason':'Research'}
+    pending = client.post('/api/auth/login', headers=HEADERS, json=body).json()
+    assert pending['access_status']=='pending'
+    assert client.post('/api/auth/login', headers=HEADERS, json=body).json()==pending
+    assert client.get('/api/library').status_code==401
+    login(client)
+    assert client.get(history).json()==times
+    review = client.post(f"/api/accounts/requests/{pending['request']['id']}/review", headers=HEADERS,
+                         json={'decision':'approve','note':'Approved'})
+    assert review.is_success
+    assert login(client,'editor').json()['editor'] is False
+
+
+def test_three_month_login_history_includes_more_than_fifty_rows(client):
+    from datetime import datetime
+    now = datetime.fromisoformat('2024-05-31T08:30:00+08:00').timestamp()
+    assert audit.login_history_start(now) == datetime.fromisoformat('2024-02-29T08:30:00+08:00').timestamp()
+    login(client)
+    cutoff = audit.login_history_start(time.time())
+    recent = [cutoff + 3600 + i for i in range(63)]
+    with store.session() as db:
+        for i, timestamp in enumerate([cutoff - 3600, *recent]):
+            db.add(store.AuditLog(id=f'history-{i}', actor='reader@example.test', action='auth.login.succeeded',
+                                  created_at=timestamp, entry_hash='test'))
+        db.commit()
+    assert client.get('/api/accounts/reader@example.test/login-history').json() == recent[::-1]

@@ -1,4 +1,6 @@
 """Unified security & administrative audit logging (Cloud Logging JSON + durable DB table)."""
+from calendar import monthrange
+from zoneinfo import ZoneInfo
 from contextvars import ContextVar
 from datetime import datetime, timezone
 import hashlib
@@ -13,6 +15,14 @@ from app.services import store
 logger = logging.getLogger("city-governance-audit")
 
 request_context: ContextVar[dict | None] = ContextVar("audit_request_context", default=None)
+
+
+def login_history_start(now: float) -> float:
+    local = datetime.fromtimestamp(now, ZoneInfo('Asia/Taipei'))
+    year, month_index = divmod(local.year * 12 + local.month - 1 - 3, 12)
+    month = month_index + 1
+    day = min(local.day, monthrange(year, month)[1])
+    return local.replace(year=year, month=month, day=day).timestamp()
 
 
 def client_ip(request: Request | None) -> str:

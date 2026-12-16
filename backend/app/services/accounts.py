@@ -194,6 +194,18 @@ def list_accounts():
         return rows
 
 
+@router.get('/{email}/login-history')
+def login_history(email: str):
+    require_admin()
+    with store.session() as db:
+        now = time.time()
+        times = db.scalars(select(store.AuditLog.created_at).where(
+            store.AuditLog.actor == email.strip().lower(), store.AuditLog.action == 'auth.login.succeeded',
+            store.AuditLog.created_at.between(audit.login_history_start(now), now)
+        ).order_by(store.AuditLog.created_at.desc()))
+        return list(times)
+
+
 @router.get('/audit-logs')
 def get_audit_logs(limit: int = Query(100, ge=1, le=500), action: str | None = Query(None, max_length=80)):
     require_admin()

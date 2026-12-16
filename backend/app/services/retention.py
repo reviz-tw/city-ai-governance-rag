@@ -21,9 +21,11 @@ def entry(row):
 def archive_audit():
     if not settings.AUDIT_ARCHIVE_BUCKET:
         return {'archived': 0, 'status': 'archive_not_configured_records_retained'}
-    cutoff = time.time() - settings.AUDIT_RETENTION_DAYS * 86400
+    now = time.time()
+    cutoff = now - settings.AUDIT_RETENTION_DAYS * 86400
     with store.session() as db:
-        rows = list(db.scalars(select(store.AuditLog).where(store.AuditLog.created_at < cutoff)
+        rows = list(db.scalars(select(store.AuditLog).where(store.AuditLog.created_at < cutoff,
+            (store.AuditLog.action != 'auth.login.succeeded') | (store.AuditLog.created_at < audit.login_history_start(now)))
             .order_by(store.AuditLog.created_at, store.AuditLog.id).limit(1000)))
     if not rows:
         return {'archived': 0, 'status': 'nothing_due'}

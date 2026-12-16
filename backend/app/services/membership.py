@@ -36,35 +36,44 @@ def admit_identity(info, terms, privacy, application_reason=''):
     now = time.time()
     with store.session() as db:
         account = db.scalar(select(store.WorkspaceAccount).where(store.WorkspaceAccount.email == email).with_for_update())
-        if account and not account.active:
-            profile = db.get(store.AccountProfile, email)
-            if profile and profile.subject != subject:
-                raise HTTPException(403, 'This account is not enabled for this workspace')
-            latest = db.scalar(select(store.AccountRequest).where(store.AccountRequest.subject == subject,
-                store.AccountRequest.kind != 'deactivate')
-                .order_by(store.AccountRequest.created_at.desc()))
-            return {'access_status': 'inactive', 'request': serialized_request(latest) if latest else None}
         profile = db.get(store.AccountProfile, email)
         if profile and profile.subject != subject:
             raise HTTPException(403, 'Google identity does not match the registered account')
         other = db.scalar(select(store.AccountProfile).where(store.AccountProfile.subject == subject))
         if other and other.email != email:
             raise HTTPException(403, 'Google identity does not match the registered account')
-        has_consent = current_consent(profile, account)
-        if not account and not application_reason.strip():
-            return {'access_status': 'application_required', 'email': email, 'policy': policies()}
+        applying = not account or not account.active
+        has_consent = current_consent(profile, account) and account.deleted_at is None
+        if applying:
+            if account:
+                latest = db.scalar(select(store.AccountRequest).where(
+                    store.AccountRequest.subject == subject, store.AccountRequest.kind != 'deactivate'
+                ).order_by(store.AccountRequest.created_at.desc()))
+                if latest and latest.kind == 'register' and latest.status == 'pending':
+                    return {'access_status': 'pending', 'request': serialized_request(latest)}
+                if latest and (latest.status == 'processing' or (
+                    latest.status == 'rejected' and latest.kind == 'register' and account.deleted_at is None
+                )):
+                    return {'access_status': 'inactive', 'request': serialized_request(latest)}
+            if not application_reason.strip():
+                return {'access_status': 'application_required', 'email': email, 'policy': policies(),
+                    'consent_required': not has_consent}
         if not terms and not privacy:
-            if not account:
-                raise HTTPException(428, 'Current terms and privacy consent required')
             if not has_consent:
+                if applying:
+                    raise HTTPException(428, 'Current terms and privacy consent required')
                 return {'access_status': 'consent_required', 'email': email, 'policy': policies()}
         elif terms != POLICY['terms_version'] or privacy != POLICY['privacy_version']:
             raise HTTPException(428, 'Current terms and privacy consent required')
-        is_new = account is None
-        if is_new:
-            account = store.WorkspaceAccount(email=email, role='reader', active=False, created_at=now,
-                last_active_at=now, updated_at=now, updated_by='system:consented-registration')
-            db.add(account)
+        if applying:
+            if account is None:
+                account = store.WorkspaceAccount(email=email, created_at=now)
+                db.add(account)
+            elif account.deleted_at is not None:
+                account.created_at = now
+                account.deleted_at = None
+            account.role, account.active = 'reader', False
+            account.updated_at, account.updated_by = now, 'system:consented-registration'
             registration = store.AccountRequest(id=uuid.uuid4().hex, email=email, subject=subject,
                 kind='register', status='pending', created_at=now,
                 result={'application_reason': application_reason.strip()})
@@ -82,7 +91,7 @@ def admit_identity(info, terms, privacy, application_reason=''):
         except IntegrityError:
             db.rollback()
             raise HTTPException(409, 'Account changed; sign in again') from None
-        return {'access_status': 'pending', 'request': serialized_request(registration)} if is_new else {'generation': profile.session_generation}
+        return {'access_status': 'pending', 'request': serialized_request(registration)} if applying else {'generation': profile.session_generation}
 
 
 def serialized_request(row):

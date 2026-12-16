@@ -1,7 +1,7 @@
 import {WorkspacePanel} from './WorkspacePanel';
 import {useEffect, useState} from 'react';
 import {api, apiList, jsonRequest} from '../lib/api';
-import {CONTENT_LANGUAGES} from '../lib/languages';
+import {selectableContentLanguages} from '../lib/languages';
 import {useLocale} from '../lib/locale';
 import {answerEvidence} from '../lib/answer-artifact';
 import {ChatMessage} from '../types';
@@ -130,7 +130,7 @@ export function ArtifactPanel({kind, message, onClose}: {kind:string; message:Ch
     <blockquote className="answer-excerpt" dir="auto">{message.content.slice(0,400)}</blockquote>
     <p>{t('answerSources',{count:evidence.source_ids.length})}</p>
     <div className="artifact-fields">
-      <label>{t('targetLanguage')}<select value={language} onChange={e=>setLanguage(e.target.value)}>{Object.entries(CONTENT_LANGUAGES).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label>
+      <label>{t('targetLanguage')}<select value={language} onChange={e=>setLanguage(e.target.value)}>{selectableContentLanguages.map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label>
       <label>{t('audience')}<input value={audience} placeholder={t('defaultAudience')} onChange={e=>setAudience(e.target.value)}/></label>
       {kind==='pptx'&&<label>{t('pages')}<input type="number" min={3} max={12} value={pages} onChange={e=>setPages(Number(e.target.value))}/></label>}
     </div>

@@ -1,4 +1,4 @@
-import {CONTENT_LANGUAGES, InterfaceLanguage} from '../lib/languages';
+import {selectableContentLanguages, InterfaceLanguage} from '../lib/languages';
 import {researchCopy} from '../lib/research-copy';
 
 export function ResearchSidebar({lang, city, sources, loading, canCreate, panel, onCity, onSources, onPanel}: {
@@ -14,7 +14,7 @@ export function ResearchSidebar({lang, city, sources, loading, canCreate, panel,
       <fieldset className="source-languages"><legend>{c.languages}</legend>
         <div className="language-chips">
           <button className="language-chip" aria-pressed={!sources.length} onClick={() => onSources([])}>{c.allLanguages}</button>
-          {Object.entries(CONTENT_LANGUAGES).map(([code, name]) => <button key={code} className="language-chip" aria-pressed={sources.includes(code)} onClick={() => onSources(sources.includes(code) ? sources.filter(v => v !== code) : [...sources, code])}>{name}</button>)}
+          {selectableContentLanguages.map(([code, name]) => <button key={code} className="language-chip" aria-pressed={sources.includes(code)} onClick={() => onSources(sources.includes(code) ? sources.filter(v => v !== code) : [...sources, code])}>{name}</button>)}
         </div>
         <p className="field-hint">{c.languageHint}</p>
       </fieldset>
